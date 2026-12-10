@@ -20,3 +20,10 @@
 | Ne pas utiliser `active_power` ni les PJ-1203A comme référence. | Provenance, cadence par champ, synchronisation et métrologie insuffisantes ; pas de MAE réelle. |
 | Garder le code de production intact. | Le risque principal révélé par l'étude est en acquisition ; un gain apparent sur les blocs disponibles ne justifie ni un seuil définitif ni le choix d'un estimateur. |
 | Ne prescrire que l'ouverture d'un instantané autonome immuable hors production ; sceller les exports terminés avec un manifeste de fenêtre et d'intégrité. | Une ouverture SQL seule ne garantit pas l'absence d'écriture auxiliaire en mode WAL. Un préfixe JSONL valide ne prouve pas qu'une collecte est terminée. |
+
+## Macro-lot 02
+
+- **Décision pilote :** ZLinky/TIC seul, sans pince même expérimentale, sans apprentissage automatique ou persistant ni calibration prolongée. Les preuves 00/01 sont historiques ; les orientations incompatibles y restent archivées sans s'appliquer au lot 02.
+- Acquisition événementielle, délais monotones et refus de prolonger une preuve sur égalité faute de provenance. Ce choix peut fortement réduire la couverture réelle, notamment à VA constants ; il n'est pas compensé par un maintien prolongé.
+- Le ratio 60 s asynchrone est le **candidat embarqué provisoire** ; alternatives et ablation des égalités hors interface. L'intérêt est évalué sur blocs comparables, pas interprété comme une meilleure précision réelle. Aucun réglage guidé par la validation ni choix définitif.
+- Flux énergétique calculé par intégration du signal estimé au temps de réception, sans rattrapage. Checkpoint privé atomique avant publication du total, sans PF, horodatage ni index persistant. Contrôle signé seulement sur une fenêtre EAST complètement couverte, sans corriger le cumul. Quatre entités publiques, conservation de l'ID `fixed` et retrait des autres identités v1.

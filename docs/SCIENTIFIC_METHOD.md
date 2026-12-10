@@ -30,3 +30,9 @@ Pour chaque fenêtre d'observations acceptées :
 | Réactivité | Latence entre une transition de référence et la sortie réellement publiée, avec séparation acquisition/calcul. |
 | Stabilité | Dispersion sous charge stable, clipping et inversions ; distinguer fluctuations physiques de la quantification. |
 | Disponibilité | Fréquence et durée des résultats présents, causes de trou, taux de paires et provenance de la fraîcheur. Ne pas inclure les trous comme erreurs nulles. |
+
+## Contrôle et limites du lot 02
+
+Les anciennes fenêtres et les CSV ci-dessus sont conservés comme **références historiques**. Le nouveau candidat intègre les VA par maintien causal borné en temps de réception monotone. Les VA sont valides pour cette politique, pas physiquement certifiés. Les périodes de très faible consommation peuvent manquer de deux quanta dans la fenêtre soutenue.
+
+Le cumul de kWh est l'intégrale du niveau de P estimé de chaque intervalle valide, borné à l'échéance même si le timer HA s'exécute plus tard. Il ne contient aucun terme d'ajustement à EAST. Le contrôle utilise deux écritures EAST sur la **même horloge et aux mêmes bornes** que l'intégrale, pas une fenêtre physique du compteur dont les horodatages sont inconnus. Le résidu est `kWh_calculés − ΔEAST_kWh`, et le taux `100 × résidu / ΔEAST_kWh` seulement à couverture complète et ≥10 quanta. `ΔEAST` a déjà informé le modèle : c'est un contrôle interne, non une validation statistiquement indépendante ou une mesure de précision instantanée.

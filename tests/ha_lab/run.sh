@@ -27,7 +27,7 @@ network=$(docker network create --internal --opt com.docker.network.bridge.gatew
     "powerfusion-qualification-$$")
 ha=$(docker run --detach --pull never --network "$network" \
     --mount "type=bind,src=$root,dst=/workspace,readonly" \
-    --entrypoint python "$core" /workspace/tests/ha_lab/check.py)
+    --entrypoint python "$core" "/workspace/tests/ha_lab/${PF_LAB_CHECK:-check_02.py}")
 broker=$(docker run --detach --pull never --network "container:$ha" \
     --entrypoint sh "$broker_image" -c \
     'printf "listener 1883 127.0.0.1\nallow_anonymous true\npersistence false\n" > /tmp/pf-broker.conf && exec mosquitto -c /tmp/pf-broker.conf')

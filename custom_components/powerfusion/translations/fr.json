@@ -15,10 +15,19 @@
       "invalid_energy": "Index numérique croissant en Wh, kWh ou MWh requis.",
       "invalid_apparent": "Capteur numérique en VA ou kVA requis.",
       "same_source": "Deux capteurs différents sont nécessaires.",
-      "invalid_quantum": "Saisir une résolution finie pour l’index."
+      "invalid_quantum": "Saisir une résolution finie pour l’index.",
+      "unsupported_source": "Choisir EAST et SINSTS du même compteur LiXee ZLinky TIC pris en charge."
     },
     "abort": {
       "already_configured": "Cette paire est déjà configurée."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "power": {"name": "Puissance active estimée"},
+      "energy": {"name": "Énergie calculée"},
+      "deviation": {"name": "Écart énergétique"},
+      "error": {"name": "Erreur énergétique"}
     }
   }
 }
