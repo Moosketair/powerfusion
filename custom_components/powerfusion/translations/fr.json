@@ -1,0 +1,23 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PowerFusion — évaluation locale",
+        "description": "Sélectionne un index actif importé croissant et une puissance apparente importée, issus du même compteur. Réglage Linky : 1 Wh.",
+        "data": {
+          "energy": "Index énergétique actif",
+          "apparent": "Puissance apparente instantanée",
+          "quantum_wh": "Résolution de l’index (Wh)"
+        }
+      }
+    },
+    "error": {
+      "invalid_energy": "Index numérique croissant en Wh, kWh ou MWh requis.",
+      "invalid_apparent": "Capteur numérique en VA ou kVA requis.",
+      "same_source": "Deux capteurs différents sont nécessaires."
+    },
+    "abort": {
+      "already_configured": "Cette paire est déjà configurée."
+    }
+  }
+}

@@ -1,0 +1,20 @@
+test_relative_capture (test_diagnostics.DiagnosticTests.test_relative_capture) ... ok
+test_bounded_history (test_estimator.EstimatorTests.test_bounded_history) ... ok
+test_bounds (test_estimator.EstimatorTests.test_bounds) ... ok
+test_constant_pf (test_estimator.EstimatorTests.test_constant_pf) ... ok
+test_counter_reset (test_estimator.EstimatorTests.test_counter_reset) ... ok
+test_gap_resets (test_estimator.EstimatorTests.test_gap_resets) ... ok
+test_invalid (test_estimator.EstimatorTests.test_invalid) ... ok
+test_no_future_or_out_of_order (test_estimator.EstimatorTests.test_no_future_or_out_of_order) ... ok
+test_zero (test_estimator.EstimatorTests.test_zero) ... ok
+test_invalid_pair (test_estimator.SamplingTests.test_invalid_pair) ... ok
+test_missing_source (test_estimator.SamplingTests.test_missing_source) ... ok
+test_pair_only_new (test_estimator.SamplingTests.test_pair_only_new) ... ok
+test_recovery_requires_new_data (test_estimator.SamplingTests.test_recovery_requires_new_data) ... ok
+test_stale (test_estimator.SamplingTests.test_stale) ... ok
+test_units (test_estimator.SamplingTests.test_units) ... ok
+
+----------------------------------------------------------------------
+Ran 15 tests in 0.043s
+
+OK

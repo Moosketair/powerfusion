@@ -1,0 +1,23 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PowerFusion — local evaluation",
+        "description": "Select a cumulative active import energy index and apparent import power from the same meter. Linky resolution: 1 Wh.",
+        "data": {
+          "energy": "Active energy index",
+          "apparent": "Instantaneous apparent power",
+          "quantum_wh": "Index resolution (Wh)"
+        }
+      }
+    },
+    "error": {
+      "invalid_energy": "A numeric total_increasing Wh, kWh or MWh sensor is required.",
+      "invalid_apparent": "A numeric VA or kVA sensor is required.",
+      "same_source": "Select two different sensors."
+    },
+    "abort": {
+      "already_configured": "This pair is already configured."
+    }
+  }
+}
