@@ -12,6 +12,19 @@ CONTROL_HORIZON = 300.
 PROVISIONAL_MODE = "window"
 
 
+def east_value(source, value, unit):
+    """Normalize power, or retain exact decimal differences for EAST."""
+    val = normalize(value, unit, ENERGY_UNITS if source == "energy" else APPARENT_UNITS)
+    if val is None or val > (1e13 if source == "energy" else 1e6):
+        return None
+    if source == "energy":
+        try:
+            return Decimal(str(value)) * int(ENERGY_UNITS[unit])
+        except InvalidOperation:
+            return None
+    return val
+
+
 @dataclass(frozen=True)
 class Control:
     duration_s: float
@@ -96,21 +109,12 @@ class Acquisition:
         if not self.advance(now):
             return
         self.counters[f"{source}_reports"] += 1
-        val = normalize(value, unit, ENERGY_UNITS if source == "energy" else APPARENT_UNITS)
+        val = east_value(source, value, unit)
         # Reject nonsensical magnitudes before any multiply/add can overflow.
-        if val is None or val > (1e13 if source == "energy" else 1e6):
+        if val is None:
             self._break("invalid_source")
             self.counters["invalid"] += 1
             return
-        if source == "energy":
-            # Keep EAST subtraction and both evidence thresholds invariant to
-            # binary float round-off in kWh -> Wh conversions.
-            try:
-                val = Decimal(str(value)) * int(ENERGY_UNITS[unit])
-            except InvalidOperation:
-                self._break("invalid_source")
-                self.counters["invalid"] += 1
-                return
         previous = self.values.get(source)
         if previous == val:
             self.counters[f"{source}_equal"] += 1

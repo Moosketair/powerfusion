@@ -9,6 +9,7 @@ from homeassistant.util.file import WriteError
 from .energy_store import write_total
 
 CHECKPOINT_S = 15.
+CLOCK_STEP_S = .5
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -28,14 +29,23 @@ class Runtime:
         self._published = None
         self._subscriptions = []
         self.valid_until = None
+        self._projection_offset = None
+        self.reconcile_sources = None
 
     def publish(self):
-        values = (self.engine.watts, self.engine.deadline, self.committed_wh, self.engine.control)
+        deadline = self.engine.deadline
+        if deadline is None:
+            self.valid_until = self._projection_offset = None
+        else:
+            offset = time() - monotonic()
+            if (self._projection_offset is None or self._published[1] != deadline
+                    or abs(offset - self._projection_offset) >= CLOCK_STEP_S):
+                self._projection_offset = offset
+                self.valid_until = datetime.fromtimestamp(offset + deadline, timezone.utc).isoformat()
+        values = (self.engine.watts, deadline, self.committed_wh, self.engine.control,
+                  self.valid_until, getattr(self.engine, "method", None),
+                  deadline is not None and self.engine.va_at is not None)
         if self._published != values:
-            if self._published is None or self._published[1] != self.engine.deadline:
-                self.valid_until = (datetime.fromtimestamp(time() + self.engine.deadline - monotonic(),
-                                                           timezone.utc).isoformat()
-                                    if self.engine.deadline is not None else None)
             self._published = values
             for write in tuple(self.writers):
                 write()
@@ -100,6 +110,11 @@ class Runtime:
         if not self.stopping and not self.retired:
             self.closing = None
             self.next_checkpoint = now
+            # A queued HA notification received while frozen cannot seed the
+            # resumed session, even if its callback runs after this point.
+            self.engine.invalidate(now, self.engine.status)
+            if self.reconcile_sources is not None:
+                self.reconcile_sources(now)
             self.active = True
 
     async def retire(self, now):

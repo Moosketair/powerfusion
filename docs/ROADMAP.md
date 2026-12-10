@@ -12,6 +12,10 @@ Autorisé après validation du lot 00. Voir le [protocole](PROTOCOL_01.md) et le
 
 Autorisé après validation du lot 01. ZLinky/TIC seul, maintien borné et abstention ; une seule puissance estimée et contrôle énergétique découplé. Le [protocole](PROTOCOL_02.md) et le [rapport](QUALIFICATION_02.md) documentent la comparaison, les limites et le candidat provisoire. Ne pas sélectionner un modèle définitivement à partir de ce lot.
 
+## 03 — Disponibilité et faibles charges
+
+Autorisé après validation du lot 02 avec réserves. [Protocole](PROTOCOL_03.md) et [rapport](QUALIFICATION_03.md) : étude de provenance, échéances indépendantes, maintien borné et repli explicite sur une moyenne EAST. Aucun déploiement ni lot suivant sans validation du pilote.
+
 ## Plus tard, après validation
 
 Rechercher une preuve par champ, puis étudier une politique d'égalité mieux informée sans supposer la fraîcheur. Si une référence indépendante existe déjà, qualifier sa réponse et sa synchronisation avant de comparer l'instantané. Ni achats, ni pinces, ni apprentissage. Qualifier ensuite les versions cibles et les prérequis HACS, seulement après autorisation.

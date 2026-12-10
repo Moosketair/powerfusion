@@ -8,7 +8,7 @@ async def async_get_config_entry_diagnostics(hass, entry):
         return {"format": "powerfusion-summary-v3", "status": "not_loaded"}
     engine = runtime.engine
     duration = engine.now - engine.started
-    return {
+    result = {
         "format": "powerfusion-summary-v3",
         "status": engine.status,
         "estimator": engine.mode,
@@ -23,3 +23,8 @@ async def async_get_config_entry_diagnostics(hass, entry):
         if engine.control is not None else None,
         "storage_error": runtime.storage_error,
     }
+    if hasattr(engine, "method"):
+        result["method"] = engine.method
+        result["apparent_supported"] = engine.va_at is not None
+        result["has_uncommitted_energy"] = engine.total_wh != runtime.committed_wh
+    return result

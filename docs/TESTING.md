@@ -20,6 +20,7 @@ Production : lecture seule de la version (`docker exec homeassistant python -m h
 
 ```bash
 bash tests/ha_lab/run.sh
+PF_LAB_CHECK=check_03.py bash tests/ha_lab/run.sh
 ```
 
 Images locales épinglées au Core 2026.12.1 (`af38cf2f…`, Python 3.14.10) et à Mosquitto (`7b68caf9…`). Les variables `PF_CORE_IMAGE` / `PF_BROKER_IMAGE` permettent de référencer les mêmes images locales par identifiant complet. Le test vérifie explicitement la version du Core cible ; le probe utilise des détails internes de cette version. Docker doit supporter un bridge interne en mode `isolated`. Aucun pull, aucune association à un réseau ou volume de production, aucun port publié ; Mosquitto écoute sur le loopback du Core isolé. Le dépôt est monté en lecture seule et la config est créée dans le conteneur. Le script supprime ses seuls conteneurs et son réseau au terme du test.
@@ -27,6 +28,17 @@ Images locales épinglées au Core 2026.12.1 (`af38cf2f…`, Python 3.14.10) et 
 Le scénario exerce les API REST et WebSocket utilisées par l'interface, pas les clics/rendus du navigateur. Les entrées MQTT factices ne parlent pas au vrai Zigbee2MQTT. Les tests incluent silence de 30 s, réémission d'une valeur en cache, valeurs identiques valides, reprise, redémarrage du processus Core, suppression des entrées puis retrait des fichiers dans le labo. Le probe, copié séparément et jamais fourni dans `custom_components/powerfusion`, compte les vrais abonnements et timers, et demande explicitement une compilation de statistiques Recorder pour éviter d'attendre une frontière de cinq minutes. Il ne valide pas toutes les bases distantes ni les politiques Recorder de production.
 
 Depuis le lot 02, le scénario par défaut est `tests/ha_lab/check_02.py` : deux ZLinky simulés par MQTT, migration à partir de copies privées de la config et du registre au format d'entrée v1 (incluant le refus non destructif et attendu d'une paire incompatible), réattribution de noms à un autre compteur, contrôle avec horizon ramené à 10 s par le probe pour l'interface (300 s testé par intégrale indépendante en Python pur), échéance observable, arrêt brutal pendant un checkpoint en vol, reprise et nettoyage. Une fixture séparée commande le retour de l'exécuteur pour tester le concurrent arrêt/retrait, le refus de décharger après échec disque et le réessai. L'ancien scénario `check.py` et ses preuves appartiennent aux commits 00/01.
+
+`check_03.py` ajoute deux capteurs sur le même JSON MQTT, avec et sans `force_update`, un faux saut de l'horloge murale de projection (pas de changement d'heure système), les égalités observables dès le premier événement, et le repli EAST visible. Le test distingue un SINSTS restauré au rechargement d'un démarrage sans aucun état SINSTS ; dans les deux cas l'entrée attend une variation numérique après le premier nombre. Une perte pendant un checkpoint final en échec ou un aller-retour de liaison dans la même action du labo ne doivent pas être masqués par le repli. Dans le conteneur, un processus auxiliaire est tué avant le renommage puis après, avant la synchronisation du répertoire ; un autre test force l'échec de cette synchronisation et vérifie le réessai sur la valeur absolue. Ces tests ne simulent ni perte d'alimentation ni garantie matérielle du disque.
+
+## Comparaison du lot 03 hors ligne
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 tools/replay_03.py --stage validation
+PYTHONDONTWRITEBYTECODE=1 python3 tools/replay_03.py --profile
+```
+
+Sans `--bundle`, seules les fixtures synthétiques sont utilisées. Pour le jeu privé scellé 01, ajouter `--bundle "$BUNDLE_01"` en lançant séparément `--stage exploration`, `tuning` et `validation`. Les sorties de rejeu réelles restent hors dépôt ; `tools/replay_02.py` reste reproductible indépendamment.
 
 ## Captures
 

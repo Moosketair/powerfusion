@@ -1,6 +1,7 @@
 """Fixture only: inspect actual Core listener and timer registrations."""
 from threading import Event
-from time import monotonic
+from time import monotonic, time
+from unittest.mock import patch
 
 from homeassistant.components.recorder import get_instance
 from homeassistant.components.recorder.tasks import StatisticsTask
@@ -12,6 +13,7 @@ from homeassistant.util import dt
 
 async def async_setup(hass, config):
     checkpoints = {}
+    failed_unloads = {}
     async def registrations(_call):
         counts = {}
         for label, key in (('changes', _TRACK_STATE_CHANGE_DATA),
@@ -75,10 +77,58 @@ async def async_setup(hass, config):
     async def checkpoint_started(call):
         return {'started': checkpoints[call.data['entry_id']].is_set()}
 
+    async def shift_projection(call):
+        from custom_components.powerfusion import runtime as component
+        seconds = call.data["seconds"]
+        component.time = lambda: time() + seconds
+        return {}
+
+    async def bounce_binding(call):
+        entry = hass.config_entries.async_get_entry(call.data["entry_id"])
+        other = hass.config_entries.async_get_entry(call.data["target_entry_id"])
+        registry = er.async_get(hass)
+        registry.async_update_entity(entry.data["apparent"], device_id=other.data["meter_id"])
+        registry.async_update_entity(entry.data["apparent"], device_id=entry.data["meter_id"])
+        return {}
+
+    async def begin_failed_unload(call):
+        from custom_components import powerfusion
+        from custom_components.powerfusion import runtime as component
+        entry = hass.config_entries.async_get_entry(call.data["entry_id"])
+        runtime = entry.runtime_data
+        started, release = Event(), Event()
+        write = component.write_total
+
+        def held_failure(path, amount):
+            if path != runtime.path:
+                return write(path, amount)
+            started.set()
+            release.wait(25)
+            raise OSError("fixture: failed final checkpoint")
+
+        async def run():
+            with patch.object(component, "write_total", held_failure), patch.object(component, "_LOGGER"):
+                return await powerfusion.async_unload_entry(hass, entry)
+
+        task = hass.async_create_task(run())
+        failed_unloads[entry.entry_id] = release, task
+        return {"started": await hass.async_add_executor_job(started.wait, 8)}
+
+    async def finish_failed_unload(call):
+        release, task = failed_unloads.pop(call.data["entry_id"])
+        release.set()
+        return {"unloaded": await task}
+
+    async def source_latches(call):
+        entry = hass.config_entries.async_get_entry(call.data["entry_id"])
+        return {"blocked": sorted(entry.runtime_data.engine.blocked)}
+
     for service, action in (('registrations', registrations), ('compile_stats', compile_stats),
                             ('report_times', report_times), ('shorten_control', shorten_control),
                             ('rebind_fixture_sources', rebind_fixture_sources), ('block_checkpoint', block_checkpoint),
-                            ('checkpoint_started', checkpoint_started)):
+                            ('checkpoint_started', checkpoint_started), ('shift_projection', shift_projection),
+                            ('bounce_binding', bounce_binding), ('source_latches', source_latches),
+                            ('begin_failed_unload', begin_failed_unload), ('finish_failed_unload', finish_failed_unload)):
         hass.services.async_register('pf_qualification', service, action,
                                      supports_response=SupportsResponse.ONLY)
     return True

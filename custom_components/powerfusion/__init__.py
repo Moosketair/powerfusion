@@ -7,7 +7,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import entity_registry as er
 
-from .acquisition import Acquisition
+from .availability import Availability
 from .energy_store import read_total
 from .runtime import Runtime
 from .sources import source_device
@@ -30,7 +30,7 @@ async def async_setup_entry(hass, entry):
     except (OSError, ValueError) as err:
         raise ConfigEntryError("Cannot restore PowerFusion calculated energy; ledger left intact") from err
     runtime = entry.runtime_data = Runtime(
-        hass, path, Acquisition(monotonic(), entry.data["quantum_wh"], total))
+        hass, path, Availability(monotonic(), entry.data["quantum_wh"], total))
 
     async def on_stop(_event):
         runtime.stopping = True
