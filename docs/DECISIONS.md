@@ -10,3 +10,13 @@
 | Diagnostics v2 segmentés et sans état absolu d'index. | Pas de fuite d'index de vie lors d'un reset, pas de calcul traversant une coupure connue ; outil de rejeu compatible avec l'ancien format, sans lui inventer des ruptures. |
 | Aucune sélection de modèle ni nouvelle cible de précision. | Le gain synthétique de MAE de `regime` ne démontre ni sa supériorité générale ni un gain réel. |
 | Pas de publication ni de déploiement. | Le lot 00 est local. Le macro-lot 01 exige une validation humaine et un périmètre distinct. |
+
+## Macro-lot 01
+
+| Décision | Motif et limite |
+|---|---|
+| Analyser Recorder et les journaux d'émission en lecture seule, sans reprendre les identifiants MQTT existants. | Le broker refuse les connexions anonymes. Les deux canaux acquis sont réels mais ne couvrent ni la réception directe au broker ni le bus HA complet. |
+| Conserver séparément les horloges et les fenêtres chronologiques. Aucune calibration des modèles. | Les changements de cadence de Recorder et les champs reportés en cache biaisent l'échantillon disponible. |
+| Ne pas utiliser `active_power` ni les PJ-1203A comme référence. | Provenance, cadence par champ, synchronisation et métrologie insuffisantes ; pas de MAE réelle. |
+| Garder le code de production intact. | Le risque principal révélé par l'étude est en acquisition ; un gain apparent sur les blocs disponibles ne justifie ni un seuil définitif ni le choix d'un estimateur. |
+| Ne prescrire que l'ouverture d'un instantané autonome immuable hors production ; sceller les exports terminés avec un manifeste de fenêtre et d'intégrité. | Une ouverture SQL seule ne garantit pas l'absence d'écriture auxiliaire en mode WAL. Un préfixe JSONL valide ne prouve pas qu'une collecte est terminée. |

@@ -4,12 +4,15 @@
 
 Figer le prototype dans le Git local, reproduire ses preuves, qualifier la plateforme avec le Core exact, corriger les défauts de qualification et documenter les limites. Aucun nouvel estimateur, choix définitif, installation de production, dépôt distant ou publication.
 
-## 01 — Protocole d'acquisition et référence, **proposé uniquement**
+## 01 — Acquisition passive et comparaison sur l'installation
 
-1. Obtenir l'accord pour l'acquisition passive sur l'installation et définir la durée, la confidentialité et les fenêtres de test. Capturer si possible les événements sources séparément, les unités, les pertes et une provenance par valeur (timestamp ou séquence émise par le compteur), sans supposer que le timestamp du message MQTT certifie la fraîcheur de chaque champ.
-2. Identifier un wattmètre de puissance active indépendant, étalonné ou de précision vérifiable pour les charges non linéaires ; établir un budget d'incertitude et une synchro/latence vérifiables. Ne pas utiliser les PJ-1203A comme vérité terrain.
-3. Prédéfinir l'évaluation avant réglage : minimum de couverture, erreur instantanée en W et biais/P95, faible charge, transitions, PAC en modulation, changements de PF à VA constantes, stabilité, quantification et cohérence EAST. Séparer jeux de réglage et validation par charge/journée ; vérifier l'incertitude de la référence et les non-estimations.
-4. Mesurer l'impact des critères de fraîcheur et de l'appariement (latence, couverture, rejets) sur des traces représentatives avant toute adaptation des paramètres.
+Autorisé après validation du lot 00. Voir le [protocole](PROTOCOL_01.md) et le [rapport chiffré](CHARACTERIZATION_01.md). Les logs réels révèlent des champs EAST et VA changeant séparément malgré leur présence dans chaque payload. Cinq estimateurs comparés sans nouveau réglage ; aucune vérité instantanée indépendante disponible.
+
+## 02 — Caractérisation de la fraîcheur et options d'acquisition, **proposé uniquement**
+
+1. Obtenir, si un accès en lecture seule existe et est autorisé, des observations ciblées au broker et sur le bus HA, puis une provenance de mise à jour par champ au niveau ZLinky/TIC ou Zigbee. Ne pas confondre timestamp de message et âge de chaque champ.
+2. Prédéfinir une couverture minimale, séparer par journée et distribution des charges. Évaluer hors production les stratégies de maintien à durée bornée, d'estimation par intervalle et d'abstention. Garder `fixed` et `derivative` comme baselines plutôt que décider sur les chiffres de ce lot.
+3. Si une référence active indépendante est déjà accessible, documenter sa réponse aux charges non linéaires, l'incertitude et la synchronisation avant de comparer la précision instantanée. Sans référence, limiter les décisions à l'acquisition, aux bornes et à la cohérence. Pas d'achat imposé ni de pince obligatoire.
 
 ## Plus tard, après validation
 

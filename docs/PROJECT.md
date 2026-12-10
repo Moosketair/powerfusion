@@ -14,3 +14,5 @@ PowerFusion estime la puissance active **importée** en watts à partir de la va
 Pas de dépendance à Eleconomy ou Node-RED, de communication réseau par l'intégration, d'écriture sur une source ni de service de commande. Les sorties sont mises à jour uniquement sur le bus HA et ne doivent pas remplacer une protection électrique. L'outil REST optionnel est indépendant et n'est jamais exécuté par l'intégration.
 
 Le prototype et le lot 00 ne constituent pas une publication. Le seuil `2026.11.0` dans `hacs.json` est hérité du prototype ; ne pas le lire comme une preuve de compatibilité. Voir [architecture](ARCHITECTURE.md), [méthode](SCIENTIFIC_METHOD.md) et [roadmap](ROADMAP.md).
+
+Le [lot 01](CHARACTERIZATION_01.md) étudie les données du véritable ZLinky sans installer PowerFusion sur le serveur. Il compare un historique Recorder aux publications journalisées par Zigbee2MQTT, sans transformer ces temps en horodatages compteur ni utiliser les PJ-1203A comme référence. Le code de l'intégration et les cinq estimateurs restent ceux du lot 00.
