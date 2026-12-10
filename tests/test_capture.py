@@ -86,6 +86,28 @@ class CaptureTests(unittest.TestCase):
                 opener.return_value.open.assert_not_called()
             self.assertEqual(target.read_bytes(), b'')
 
+    def test_nonloopback_http_refused_before_token_or_request(self):
+        for url in ('http://ha.example', 'http://192.0.2.10:8123', 'http://localhost',
+                    'http://127.0.0.1.ha.example', 'http://[2001:db8::1]:8123'):
+            with (self.subTest(url=url),
+                  patch.object(sys, 'argv', ['capture.py', '--url', url]),
+                  patch.object(capture.getpass, 'getpass') as prompt,
+                  patch.object(capture, 'direct_opener') as opener,
+                  patch('sys.stderr', new_callable=io.StringIO) as stderr,
+                  self.assertRaises(SystemExit) as failure):
+                capture.main()
+            self.assertEqual(failure.exception.code, 2)
+            self.assertIn('HTTPS required', stderr.getvalue())
+            prompt.assert_not_called()
+            opener.assert_not_called()
+
+    def test_https_and_literal_loopback_forms(self):
+        for url, expected in (('https://ha.example:8123/lab/', 'https://ha.example:8123/lab'),
+                              ('http://127.0.0.1:8123/', 'http://127.0.0.1:8123'),
+                              ('http://[::1]:8123', 'http://[::1]:8123')):
+            with self.subTest(url=url):
+                self.assertEqual(capture.capture_base(url), expected)
+
     def test_http_proxy_cannot_receive_the_bearer(self):
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
