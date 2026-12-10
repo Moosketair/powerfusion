@@ -4,14 +4,14 @@ Intégration Home Assistant autonome, passive et expérimentale. Elle estime la 
 
 ## Utilisation dans un Core de test
 
-**0.1.0-alpha.2 — candidat local expérimental, non publié.** Le Core de qualification est **2026.12.1**. Suivez [l’installation, la désinstallation et le retour arrière](docs/INSTALLATION.md). Le [labo isolé](docs/TESTING.md) utilise la véritable image de Core sans configuration de production. Sur cette version de Home Assistant, le Marketplace intégré remplace HACS.
+**0.1.0-alpha.2 — alpha expérimentale.** Le seul Core qualifié est **2026.12.1**, où le Marketplace intégré remplace HACS. Suivez [l’installation, la désinstallation et le retour arrière](docs/INSTALLATION.md). Le [labo isolé](docs/TESTING.md) utilise la véritable image de Core sans configuration de production. La disponibilité en production et la précision instantanée réelle restent à mesurer.
 
-Le flux d’ajout HA demande EAST (`sensor.example_zlinky_east` en kWh dans une installation d’essai), SINSTS (`sensor.example_zlinky_sinsts` en VA) et le quantum (1 Wh par défaut). Le registre doit identifier les canaux MQTT `EAST` et `SINSTS` du même LiXee `ZLinky_TIC`. Les unités sont contrôlées. Ne pas mélanger soutirage, injection et net.
+Le flux d’ajout HA demande les entités EAST (index en Wh, kWh ou MWh) et SINSTS (VA ou kVA) ainsi que le quantum (1 Wh par défaut). Le registre doit identifier les canaux MQTT `EAST` et `SINSTS` du même LiXee `ZLinky_TIC`. Ne pas mélanger soutirage, injection et net.
 
 | Entité | Signification |
 |---|---|
 | **Puissance active estimée** — W | Une seule sortie provisoire. `method` distingue ratio et moyenne de repli sur EAST ; `sinsts_supported` indique si une observation SINSTS est encore utilisable. `valid_until` borne le maintien. |
-| **Énergie calculée** — kWh | Intégrale des valeurs estimées pendant leurs intervalles valides, dernier total confirmé sur disque. Le compteur ne rattrape pas les interruptions. |
+| **Énergie calculée** — kWh | Indicateur de cohérence : intégrale des valeurs estimées pendant leurs intervalles valides, dernier total confirmé sur disque. Le compteur ne rattrape pas les interruptions et ne remplace pas EAST. |
 | **Écart énergétique signé** — kWh | Calculé − EAST sur le dernier bloc complet d’au moins cinq minutes, aux mêmes bornes de réception EAST. |
 | **Erreur énergétique signée** — % | Écart signé rapporté à EAST sur ce même bloc. Indisponible si le bloc est incomplet ou la référence trop petite. |
 
@@ -26,3 +26,5 @@ L’énergie est enregistrée localement sans historique de facteur de puissance
 - [Lot 02 : acquisition, énergie et évaluation comparative](docs/QUALIFICATION_02.md).
 - [Lot 00 : qualification initiale](docs/QUALIFICATION_00.md), [lot 01 : caractérisation réelle](docs/CHARACTERIZATION_01.md). Les cinq estimateurs historiques, leurs CSV et leurs outils de rejeu restent disponibles pour comparaison.
 - [Tests reproductibles](docs/TESTING.md), [méthode scientifique](docs/SCIENTIFIC_METHOD.md) et [décisions](docs/DECISIONS.md).
+
+Licence [MIT](LICENSE), titulaire déclaré et mainteneur : [Moosketair](https://github.com/Moosketair).

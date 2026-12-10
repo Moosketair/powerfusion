@@ -32,6 +32,9 @@ jobs:
           python tools/package_alpha.py --out "$RUNNER_TEMP/second.zip"
           cmp "$RUNNER_TEMP/first.zip" "$RUNNER_TEMP/second.zip"
           sha256sum "$RUNNER_TEMP/first.zip"
+      - name: Validate publication metadata
+        if: github.repository == 'Moosketair/powerfusion'
+        run: python tools/package_alpha.py --release-repository Moosketair/powerfusion
 
   hassfest:
     runs-on: ubuntu-latest

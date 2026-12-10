@@ -2,12 +2,12 @@
   "domain": "powerfusion",
   "name": "PowerFusion",
   "categories": ["energy"],
-  "codeowners": [],
+  "codeowners": ["@Moosketair"],
   "config_flow": true,
-  "documentation": "https://powerfusion.invalid/docs/INSTALLATION.md",
+  "documentation": "https://github.com/Moosketair/powerfusion/blob/main/docs/INSTALLATION.md",
   "integration_type": "service",
   "iot_class": "local_push",
-  "issue_tracker": "https://powerfusion.invalid/issues",
+  "issue_tracker": "https://github.com/Moosketair/powerfusion/issues",
   "requirements": [],
   "version": "0.1.0-alpha.2"
 }
