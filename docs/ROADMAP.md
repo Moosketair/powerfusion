@@ -16,6 +16,10 @@ Autorisé après validation du lot 01. ZLinky/TIC seul, maintien borné et abste
 
 Autorisé après validation du lot 02 avec réserves. [Protocole](PROTOCOL_03.md) et [rapport](QUALIFICATION_03.md) : étude de provenance, échéances indépendantes, maintien borné et repli explicite sur une moyenne EAST. Aucun déploiement ni lot suivant sans validation du pilote.
 
+## 04 — Première alpha utilisable
+
+Après validation du lot 03 : [qualification](QUALIFICATION_04.md) de l'amorçage, observation passive et paquet local `0.1.0-alpha.2`. Toute [livraison](LIVRAISON_ALPHA.md) relève d'une autorisation distincte, pas d'un autre macro-lot de développement.
+
 ## Plus tard, après validation
 
 Rechercher une preuve par champ, puis étudier une politique d'égalité mieux informée sans supposer la fraîcheur. Si une référence indépendante existe déjà, qualifier sa réponse et sa synchronisation avant de comparer l'instantané. Ni achats, ni pinces, ni apprentissage. Qualifier ensuite les versions cibles et les prérequis HACS, seulement après autorisation.

@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "PowerFusion — évaluation locale",
-        "description": "Sélectionne un index actif importé croissant et une puissance apparente importée, issus du même compteur. Réglage Linky : 1 Wh.",
+        "title": "PowerFusion — alpha expérimentale",
+        "description": "Choisissez EAST et SINSTS du même compteur LiXee ZLinky TIC. Gardez 1 Wh sauf si une autre résolution d’index est connue. La puissance est estimée et peut être indisponible.",
         "data": {
           "energy": "Index énergétique actif",
           "apparent": "Puissance apparente instantanée",
@@ -26,8 +26,8 @@
     "sensor": {
       "power": {"name": "Puissance active estimée"},
       "energy": {"name": "Énergie calculée"},
-      "deviation": {"name": "Écart énergétique"},
-      "error": {"name": "Erreur énergétique"}
+      "deviation": {"name": "Écart énergétique signé"},
+      "error": {"name": "Erreur énergétique signée"}
     }
   }
 }

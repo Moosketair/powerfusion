@@ -6,7 +6,7 @@ from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, Sen
 from homeassistant.const import (
     EVENT_STATE_REPORTED, PERCENTAGE, STATE_UNAVAILABLE, STATE_UNKNOWN, UnitOfEnergy, UnitOfPower,
 )
-from homeassistant.core import callback
+from homeassistant.core import CoreState, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import (
     async_track_device_registry_updated_event,
@@ -43,26 +43,46 @@ async def async_setup_entry(hass, entry, async_add_entities):
     def value_of(source, state):
         return east_value(source, state.state, state.attributes.get("unit_of_measurement"))
 
-    def reconcile_sources(now):
+    initial_va = hass.states.get(entry.data["apparent"])
+    boot_waiting_va = not runtime.reattached and hass.state in (CoreState.not_running, CoreState.starting) and (
+        lost(initial_va) or value_of("apparent", initial_va) is None
+    )
+
+    def reconcile_sources(now, *, attaching=False):
         # A snapshot can veto continuity but cannot seed it. In particular,
         # an already unavailable MQTT entity may never write another state.
-        if not still_bound():
+        nonlocal boot_waiting_va
+        bound = still_bound()
+        if not attaching or not bound:
+            boot_waiting_va = False
+        if not bound:
             runtime.engine.invalidate(now, "source_binding_changed")
         else:
             for entity_id, source in sources.items():
                 state = hass.states.get(entity_id)
+                if attaching and state is None:
+                    # Not yet in the state machine on attachment is distinct
+                    # from a known unavailable/restored/removed source.
+                    runtime.engine.counters[f"{source}_ha_missing_at_attach"] += 1
+                    continue
                 if lost(state) or value_of(source, state) is None:
                     runtime.engine.report(now, source, None)
         runtime.publish()
 
     @callback
     def on_report(event):
+        nonlocal boot_waiting_va
         if runtime.stopping or runtime.retired:
             return
         now = monotonic()
         state = event.data["new_state"]
         source = sources[event.data["entity_id"]]
+        old = event.data.get("old_state")
+        if not runtime.active or (source == "apparent" and
+                                  (state is None or (not lost(old) and value_of(source, old) is not None))):
+            boot_waiting_va = False
         if not still_bound():
+            boot_waiting_va = False
             runtime.engine.invalidate(now, "source_binding_changed")
         elif lost(state):
             runtime.engine.report(now, source, None)
@@ -76,12 +96,26 @@ async def async_setup_entry(hass, entry, async_add_entities):
             runtime.engine.advance(now)
             runtime.engine.counters[f"{source}_late_ha_event"] += 1
         else:
-            old = event.data.get("old_state")
             old_value = value_of(source, old) if not lost(old) else None
             reported = event.event_type == EVENT_STATE_REPORTED
-            if not reported and old_value is None and source in runtime.engine.blocked:
-                # The first available number can be MQTT's last cached value
-                # revealed again. Wait for a numeric change after recovery.
+            if source == "apparent" and boot_waiting_va and value_of(source, state) is not None:
+                # Only a return to a usable HA state on native Core startup,
+                # before any VA state in the session. This allows EAST to
+                # start a new window, but conveys no numeric VA evidence.
+                if not reported and old_value is None and source in runtime.engine.blocked:
+                    if hass.states.get(event.data["entity_id"]) is not state:
+                        return
+                    boot_waiting_va = False
+                    runtime.engine.invalidate(now, "waiting_evidence")
+                    runtime.engine.blocked.discard(source)
+                    runtime.engine.counters["apparent_ha_boot_return_without_proof"] += 1
+                    runtime.publish()
+                    return
+                boot_waiting_va = False
+            if not reported and old_value is None and (old is None or source in runtime.engine.blocked):
+                # First appearance or return from a known failure can be a
+                # cached value. It is not a new SINSTS observation nor an EAST
+                # anchor. An actual interruption also retains its latch.
                 runtime.engine.advance(now)
                 runtime.engine.counters[f"{source}_ha_recovery_without_change"] += 1
                 runtime.publish()
@@ -93,9 +127,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
                                   received_at=now - max(0., age), observed_equal=observed_equal)
         runtime.publish()
 
-    def changed_binding():
+    def changed_binding(now):
+        nonlocal boot_waiting_va
+        boot_waiting_va = False
         if not (runtime.stopping or runtime.retired):
-            runtime.engine.invalidate(monotonic(), "source_binding_changed")
+            runtime.engine.invalidate(now, "source_binding_changed")
             runtime.publish()
 
     @callback
@@ -103,13 +139,13 @@ async def async_setup_entry(hass, entry, async_add_entities):
         data = event.data
         if (data["action"] != "update" or "old_entity_id" in data
                 or {"device_id", "unique_id", "platform", "disabled_by"}.intersection(data["changes"])):
-            changed_binding()
+            changed_binding(monotonic())
 
     @callback
     def device_updated(event):
         data = event.data
         if data["action"] != "update" or {"manufacturer", "model_id"}.intersection(data["changes"]):
-            changed_binding()
+            changed_binding(monotonic())
 
     @callback
     def expire(_now):
@@ -117,9 +153,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
             now = monotonic()
             if still_bound():
                 runtime.engine.advance(now)
+                runtime.publish()
             else:
-                runtime.engine.invalidate(now, "source_binding_changed")
-            runtime.publish()
+                changed_binding(now)
             runtime.checkpoint_if_due(now)
 
     runtime.subscribe(entry, async_track_state_change_event(hass, sources, on_report))
@@ -128,7 +164,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     runtime.subscribe(entry, async_track_device_registry_updated_event(hass, entry.data["meter_id"], device_updated))
     runtime.subscribe(entry, async_track_time_interval(hass, expire, timedelta(seconds=1)))
     runtime.reconcile_sources = reconcile_sources
-    reconcile_sources(monotonic())
+    reconcile_sources(monotonic(), attaching=True)
 
 
 class FusionSensor(SensorEntity):

@@ -8,7 +8,7 @@ def source_device(hass, energy, apparent):
     registry = er.async_get(hass)
     entries = [registry.async_get(entity) for entity in (energy, apparent)]
     for entry, channel in zip(entries, ("EAST", "SINSTS")):
-        if (entry is None or entry.platform != "mqtt" or not entry.device_id
+        if (entry is None or entry.disabled or entry.platform != "mqtt" or not entry.device_id
                 or not re.search(rf"(?:^|_){channel}(?:_zigbee2mqtt)?$", entry.unique_id, re.I)):
             return None
     if entries[0].device_id != entries[1].device_id:

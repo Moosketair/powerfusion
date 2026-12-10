@@ -2,8 +2,8 @@
   "config": {
     "step": {
       "user": {
-        "title": "PowerFusion — local evaluation",
-        "description": "Select a cumulative active import energy index and apparent import power from the same meter. Linky resolution: 1 Wh.",
+        "title": "PowerFusion — experimental alpha",
+        "description": "Select EAST and SINSTS from the same LiXee ZLinky TIC sensor device. Leave 1 Wh unless a different index resolution is known. Power is estimated and may be unavailable.",
         "data": {
           "energy": "Active energy index",
           "apparent": "Instantaneous apparent power",
@@ -26,8 +26,8 @@
     "sensor": {
       "power": {"name": "Estimated active power"},
       "energy": {"name": "Calculated energy"},
-      "deviation": {"name": "Energy deviation"},
-      "error": {"name": "Energy error"}
+      "deviation": {"name": "Signed energy deviation"},
+      "error": {"name": "Signed energy error"}
     }
   }
 }

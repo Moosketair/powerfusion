@@ -7,6 +7,15 @@ broker_image=${PF_BROKER_IMAGE:-sha256:7b68caf9948ed56868ab9f2f1327538f3781fd605
 ha=
 broker=
 network=
+fixtures=()
+if [[ -n "${PF_LAB_PACKAGE:-}" ]]; then
+    [[ "$PF_LAB_PACKAGE" = /* && -f "$PF_LAB_PACKAGE" ]]
+    fixtures+=(--mount "type=bind,src=$PF_LAB_PACKAGE,dst=/pf-package.zip,readonly")
+fi
+if [[ -n "${PF_LAB_ROLLBACK:-}" ]]; then
+    [[ "$PF_LAB_ROLLBACK" = /* && -f "$PF_LAB_ROLLBACK/manifest.json" ]]
+    fixtures+=(--mount "type=bind,src=$PF_LAB_ROLLBACK,dst=/pf-previous,readonly")
+fi
 cleanup() {
     local status=$?
     if [[ -n "$broker" ]] && ! docker rm -f "$broker" >/dev/null; then
@@ -27,6 +36,7 @@ network=$(docker network create --internal --opt com.docker.network.bridge.gatew
     "powerfusion-qualification-$$")
 ha=$(docker run --detach --pull never --network "$network" \
     --mount "type=bind,src=$root,dst=/workspace,readonly" \
+    "${fixtures[@]}" \
     --entrypoint python "$core" "/workspace/tests/ha_lab/${PF_LAB_CHECK:-check_02.py}")
 broker=$(docker run --detach --pull never --network "container:$ha" \
     --entrypoint sh "$broker_image" -c \

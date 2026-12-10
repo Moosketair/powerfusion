@@ -40,6 +40,19 @@ PYTHONDONTWRITEBYTECODE=1 python3 tools/replay_03.py --profile
 
 Sans `--bundle`, seules les fixtures synthétiques sont utilisées. Pour le jeu privé scellé 01, ajouter `--bundle "$BUNDLE_01"` en lançant séparément `--stage exploration`, `tuning` et `validation`. Les sorties de rejeu réelles restent hors dépôt ; `tools/replay_02.py` reste reproductible indépendamment.
 
+## Paquet et Core du lot 04
+
+```bash
+# WORK : dossier temporaire privé neuf, absolu et hors Git
+python3 tools/package_alpha.py --out "$WORK/powerfusion-0.1.0-alpha.2.zip"
+git archive aaf3604 custom_components/powerfusion | tar -x -C "$WORK"
+PF_LAB_CHECK=check_04.py \
+  PF_LAB_PACKAGE="$WORK/powerfusion-0.1.0-alpha.2.zip" \
+  PF_LAB_ROLLBACK="$WORK/custom_components/powerfusion" bash tests/ha_lab/run.sh
+```
+
+Le premier ZIP est lu depuis le montage **lecture seule** par `RepositoryArchive` de Marketplace sur le vrai Core, et ses fichiers sont les seuls fichiers PowerFusion installés par ce test. L'archive 03 ne sert qu'au retour arrière. `bash tests/ha_lab/run.sh` reste la non-régression de migration/stockage. Pour reproduire le scénario 03 complet avec sa politique d'absence ancienne, exécuter `check_03.py` **depuis une archive complète du commit `aaf3604`**. Le scénario 04 réutilise ses vérifications communes, puis teste distinctement le démarrage sans état.
+
 ## Captures
 
 Les diagnostics v3 ne contiennent plus de trace réutilisable. Pour les preuves v1/v2 historiques : `python3 tools/benchmark.py --diagnostics fichier.json`. Le rejeu v2 respecte le quantum et exige la segmentation ; les données réelles sans référence indépendante n'ont pas de MAE/P95 en W.

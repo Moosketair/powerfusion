@@ -14,10 +14,11 @@ _LOGGER = logging.getLogger(__name__)
 
 
 class Runtime:
-    def __init__(self, hass, path, engine):
+    def __init__(self, hass, path, engine, *, reattached=False):
         self.hass = hass
         self.path = path
         self.engine = engine
+        self.reattached = reattached
         self.committed_wh = engine.total_wh
         self.writers = set()
         self.active = True

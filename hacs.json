@@ -1,1 +1,5 @@
-{"name":"PowerFusion","homeassistant":"2026.11.0"}
+{
+  "name": "PowerFusion",
+  "homeassistant": "2026.12.1",
+  "hide_default_branch": true
+}

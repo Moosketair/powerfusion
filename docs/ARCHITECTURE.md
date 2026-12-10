@@ -1,4 +1,4 @@
-# Architecture — lot 03
+# Architecture — alpha 0.1.0-alpha.2
 
 | Composant | Responsabilité |
 |---|---|
@@ -9,6 +9,10 @@
 | `sampling.py`, `estimator.py`, `acquisition.py` | Modèles historiques 00–02 conservés pour référence/rejeu ; pas de calcul concurrent de ces modèles dans l'intégration courante. |
 
 L'écoute n'amorce jamais un calcul depuis les snapshots HA. Au chargement et à la reprise d'un déchargement échoué, seuls les états négatifs du snapshot sont pris en compte. Les pertes explicites reçues pendant le gel restent mémorisées. Sur Core 2026.12.1, les deux types d'événements HA sont disjoints : ni un rapport identique ni un changement d'attribut seul ne constitue une observation positive, même au premier événement. Un état restauré, supprimé, invalide ou incompatible avec la liaison ferme la continuité. Le simple retour à un état numérique peut révéler un cache et ne lève pas ce verrou. Les événements de registre pertinents coupent même une liaison rompue brièvement. Une notification numérique dont le délai de traitement estimé est hors marge −1/+2 s est écartée. Une nouvelle valeur numérique ne prouve toujours pas un nouvel échantillon physique. Une baisse d'EAST coupe la fenêtre sans ramener l'énergie calculée à zéro.
+
+Depuis le lot 04, l'absence dans la machine d'états à l'attachement d'une source **activée** n'est pas assimilée à la perte d'une valeur existante. Elle ne pose pas de verrou, mais le premier nombre n'est pas une nouvelle preuve. Une entrée source désactivée dans le registre est refusée par la validation de la liaison. Exception bornée au **démarrage natif de Core** : pour SINSTS seul, avant le premier état numérique non restauré, son retour à un tel état ne pose ni valeur ni échéance SINSTS. Il termine l'attente de démarrage et ouvre une collecte EAST vierge. Cette voie ne vaut ni au rechargement ordinaire, ni après une suppression d'état, une modification de liaison ou un gel. Une interruption détectée après ce retour conserve le verrou d'origine. Le repli sans SINSTS exige donc sa propre progression EAST, jamais une initialisation du ratio depuis le cache. Les diagnostics agrégés distinguent l'absence, le premier nombre écarté et le retour de démarrage sans preuve.
+
+Un déchargement réussi transmet à l'attachement suivant les seuls verrous négatifs, **en RAM du même processus Core**, par entrée. Le rechargement ne convertit donc pas une suppression déjà observée en première absence. Aucune valeur, date, ratio ou énergie n'est transférée par ce mécanisme ; le cumul repart du ledger. Le retrait de l'entrée efface ce relais, et un redémarrage du processus Core le perd.
 
 Le candidat provisoire conserve SINSTS au plus 30 s. Le ratio `S × clip(ΔEAST / ΔVAh)` utilise au moins 10 s, 2 quanta et une couverture continue de SINSTS. Il cherche d'abord dans 60 s d'historique, jusqu'à 300 s si nécessaire ; le dernier ratio établi expire en 30 s. Sans ratio utilisable, une progression d'EAST peut établir un repli `east_mean` (moyenne de réception, pas mesure instantanée). Il expire en 30 s, ou plus tôt si SINSTS le plafonne et expire. Le passage au repli n'abat pas un verrou d'indisponibilité explicite ; une observation acceptable du champ concerné est alors indispensable. Ni la fenêtre ni la puissance ne survivent à la session. Sans preuve à faible charge, le résultat reste indisponible.
 

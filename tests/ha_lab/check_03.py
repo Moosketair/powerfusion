@@ -51,7 +51,7 @@ def east_only(lab, group, first):
     lab.set_state(source, first + 2)
 
 
-def scenario(lab):
+def scenario(lab, *, historic_missing=True):
     lab.boot()
     lab.onboard()
     assert lab.request("GET", "/api/config")["version"] == "2026.12.1"
@@ -129,7 +129,7 @@ def scenario(lab):
     mark("merged payload: force_update and default suppression, bounded EAST, explicit loss and restored state")
 
     lab.request("POST", f"{ENTRY}/{a}/reload", {})
-    until(lambda: lab.probe("source_latches", a)["blocked"] == ["apparent"], "restored snapshot latches SINSTS")
+    until(lambda: "apparent" in lab.probe("source_latches", a)["blocked"], "restored snapshot latches SINSTS")
     lab.set_state(entity, 1082, restored=False)
     until(lambda: lab.diag(a)["reports"].get("apparent_ha_recovery_without_change") == 1,
           "first numeric state after restored is not acquisition")
@@ -163,6 +163,9 @@ def scenario(lab):
     until(lambda: lab.probe("source_latches", b)["blocked"] == ["energy"], "only apparent recovered")
     assert lab.value(bi["fixed"]) is None and lab.value(bi["energy"]) == durable_b
     mark("failed final checkpoint retains interruptions; short binding loss latches both fields")
+
+    if not historic_missing:
+        return a, b
 
     # Distinguish a missing state on cold attachment from the earlier explicit
     # interruption scenario. The registry binding remains intact throughout.

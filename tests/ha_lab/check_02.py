@@ -211,12 +211,14 @@ async def check_ledger(directory):
     # boundary. No Core configuration file is involved in this fault injection.
     sys.path.insert(0, "/workspace")
     from custom_components.powerfusion.acquisition import Acquisition
+    from custom_components.powerfusion.availability import Availability
     from custom_components.powerfusion import async_unload_entry
     from custom_components.powerfusion.energy_store import read_total
     from custom_components.powerfusion.runtime import Runtime
 
     class FixtureHass:
         def __init__(self):
+            self.data = {}
             self.started = asyncio.Event()
             self.release = asyncio.Event()
             self.writes = []
@@ -273,9 +275,9 @@ async def check_ledger(directory):
 
     h.config_entries = SimpleNamespace(async_unload_platforms=AsyncMock(return_value=True))
     h.fail = True
-    retry = Runtime(h, copy, Acquisition(0, total_wh=6.))
+    retry = Runtime(h, copy, Availability(0, total_wh=6.))
     retry.engine.total_wh = 8.
-    entry = SimpleNamespace(runtime_data=retry)
+    entry = SimpleNamespace(entry_id="fixture-retry", runtime_data=retry)
     with patch("custom_components.powerfusion.runtime._LOGGER") as log:
         assert not await async_unload_entry(h, entry)
         assert retry.active and retry.storage_error and log.exception.called

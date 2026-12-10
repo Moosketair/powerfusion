@@ -6,6 +6,7 @@ from time import monotonic
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP, Platform
 from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util.hass_dict import HassKey
 
 from .availability import Availability
 from .energy_store import read_total
@@ -13,6 +14,7 @@ from .runtime import Runtime
 from .sources import source_device
 
 DOMAIN = "powerfusion"
+RELOAD_LATCHES: HassKey[dict[str, frozenset[str]]] = HassKey("powerfusion.reload_latches")
 
 
 def ledger_path(hass, entry):
@@ -29,8 +31,12 @@ async def async_setup_entry(hass, entry):
         total = await hass.async_add_executor_job(read_total, path)
     except (OSError, ValueError) as err:
         raise ConfigEntryError("Cannot restore PowerFusion calculated energy; ledger left intact") from err
-    runtime = entry.runtime_data = Runtime(
-        hass, path, Availability(monotonic(), entry.data["quantum_wh"], total))
+    latches = hass.data.setdefault(RELOAD_LATCHES, {})
+    previous = latches.get(entry.entry_id)
+    engine = Availability(monotonic(), entry.data["quantum_wh"], total)
+    if previous is not None:
+        engine.blocked.update(previous)
+    runtime = entry.runtime_data = Runtime(hass, path, engine, reattached=previous is not None)
 
     async def on_stop(_event):
         runtime.stopping = True
@@ -40,6 +46,7 @@ async def async_setup_entry(hass, entry):
     runtime.subscribe(entry, hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, on_stop))
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     remove_legacy_entities(hass, entry)
+    latches.pop(entry.entry_id, None)
     return True
 
 
@@ -50,12 +57,17 @@ async def async_unload_entry(hass, entry):
         runtime.resume_failed_unload(monotonic())
         return False
     await runtime.retire(monotonic())
+    # Carry only negative evidence within this Core process. In particular,
+    # an explicitly removed state must not look like a first-time absence.
+    hass.data.setdefault(RELOAD_LATCHES, {})[entry.entry_id] = frozenset(runtime.engine.blocked)
     return True
 
 
 async def async_remove_entry(hass, entry):
     if (runtime := getattr(entry, "runtime_data", None)) is not None:
         await runtime.retire(monotonic())
+    if (latches := hass.data.get(RELOAD_LATCHES)) is not None:
+        latches.pop(entry.entry_id, None)
     await hass.async_add_executor_job(ledger_path(hass, entry).unlink, True)
 
 
