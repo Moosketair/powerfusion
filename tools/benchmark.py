@@ -30,16 +30,21 @@ def synthetic(name,seed):
         dt=5+rng.uniform(-.35,.35);t+=dt
     return out
 
-def evaluate(rows, mode):
-    est=Estimator(mode);errors=[]; actual=estimated=0.;prev=None;blocks=[]
-    start=None
-    for t,e,s,truth in rows:
+def evaluate(rows, mode, quantum_wh=1.):
+    est=Estimator(mode,quantum_wh);errors=[]; actual=estimated=0.;prev=None;blocks=[]
+    start=None;last_segment=None
+    for t,e,s,truth,*segment in rows:
+        if segment!=last_segment:
+            est.reset()
+            prev=start=None
+            last_segment=segment
         result=est.add(t,e,s)
         if prev is not None:
             pt,pe,pr=prev
             dt=t-pt
             if 0<dt<=30 and e>=pe and pr is not None and result is not None:
-                # causal sample-and-hold (no use of future estimates)
+                # Sample-and-hold on the row timeline (pair midpoints in a
+                # replay), not a reconstruction of actual HA publication times.
                 if start is None: start=(pt,pe);estimated=0.
                 estimated+=pr.watts*dt/3600
                 if t-start[0]>=300:
@@ -56,11 +61,21 @@ def evaluate(rows, mode):
             'blocks':len(blocks)}
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('--csv',type=Path);p.add_argument('--diagnostics',type=Path);p.add_argument('--seed',type=int,default=701);args=p.parse_args()
+    p=argparse.ArgumentParser(
+        description=__doc__,
+        epilog='Replay block error uses pair midpoints, not actual Home Assistant publication times.',
+    )
+    p.add_argument('--csv',type=Path);p.add_argument('--diagnostics',type=Path);p.add_argument('--seed',type=int,default=701);args=p.parse_args()
+    quantum=1.
     if args.diagnostics:
         data=json.loads(args.diagnostics.read_text())
         if 'data' in data: data=data['data']
-        rows=[(float(r['timestamp']),float(r['east_wh']),float(r['sinsts_va']),None) for r in data['samples']]
+        quantum=float(data.get('quantum_wh',1.))
+        v2=data.get('format')=='powerfusion-observations-v2'
+        if v2 and any(type(r.get('segment')) is not int or r['segment']<0 for r in data['samples']):
+            p.error('v2 diagnostics require a non-negative integer segment for each sample')
+        rows=[(float(r['timestamp']),float(r['east_wh']),float(r['sinsts_va']),None,r['segment'] if v2 else None)
+              for r in data['samples']]
         if len(rows)<2: p.error('not enough matched reports')
         datasets=[('real',rows)]
     elif args.csv:
@@ -71,5 +86,5 @@ def main():
     writer=csv.writer(sys.stdout);writer.writerow(['scenario','mode','mae_w','p95_w','block_error_pct','blocks'])
     for name,rows in datasets:
         for mode in MODES:
-            r=evaluate(rows,mode);writer.writerow([name,mode,*r.values()])
+            r=evaluate(rows,mode,quantum);writer.writerow([name,mode,*r.values()])
 if __name__=='__main__':main()

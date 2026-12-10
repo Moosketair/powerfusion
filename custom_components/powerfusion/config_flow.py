@@ -1,4 +1,6 @@
 """Select an active import energy index and apparent import power."""
+from math import isfinite
+
 import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.helpers import selector
@@ -22,6 +24,8 @@ class PowerFusionConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors['apparent']='invalid_apparent'
             if user_input['energy']==user_input['apparent']:
                 errors['base']='same_source'
+            if not isfinite(user_input['quantum_wh']):
+                errors['quantum_wh']='invalid_quantum'
             if not errors:
                 await self.async_set_unique_id(user_input['energy']+'|'+user_input['apparent'])
                 self._abort_if_unique_id_configured()

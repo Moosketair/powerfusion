@@ -1,11 +1,15 @@
-"""Read-only side-by-side estimates, updated on matched entity reports."""
+"""Read-only estimates from reports published to the HA state machine."""
 from datetime import timedelta
 from homeassistant.components.sensor import SensorEntity, SensorDeviceClass, SensorStateClass
 from homeassistant.const import UnitOfPower, PERCENTAGE
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityCategory
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import (
+    async_track_state_change_event,
+    async_track_state_report_event,
+    async_track_time_interval,
+)
 from homeassistant.util import dt as dt_util
 from .sampling import Reading
 
@@ -18,40 +22,51 @@ SPECS=(('fixed','Puissance estimée 60 s', 'watts', 'fixed'),
        ('quality','État de l’estimation',None,None))
 
 
-def reading(hass,entity_id):
-    state=hass.states.get(entity_id)
-    if state is None: return None
-    # Do not use the poll time: stable or stalled values must not become fresh.
-    when=getattr(state,'last_reported',state.last_updated)
-    return Reading(when.timestamp(),state.state,state.attributes.get('unit_of_measurement'))
-
-
 async def async_setup_entry(hass,entry,async_add_entities):
     sampler=entry.runtime_data
-    entities=[FusionSensor(entry,sampler,spec) for spec in SPECS]
+    sources={entry.data[key]:key for key in ('energy','apparent')}
+    writers=set()
+    entities=[FusionSensor(entry,sampler,spec,writers) for spec in SPECS]
     async_add_entities(entities)
 
     @callback
-    def tick(now):
-        before=(sampler.status,sampler.last_pair,tuple(sampler.last_result.items()))
-        sampler.ingest(dt_util.utcnow().timestamp(),reading(hass,entry.data['energy']),reading(hass,entry.data['apparent']))
-        after=(sampler.status,sampler.last_pair,tuple(sampler.last_result.items()))
+    def update(action,*args):
+        before=(sampler.status,sampler.last_pair)
+        action(dt_util.utcnow().timestamp(),*args)
+        after=(sampler.status,sampler.last_pair)
         if before!=after:
-            for entity in entities:
-                if getattr(entity,"hass",None) is not None and getattr(entity,"entity_id",None) is not None:
-                    entity.async_write_ha_state()
-    entry.async_on_unload(async_track_time_interval(hass,tick,timedelta(seconds=1)))
+            for write in writers:
+                write()
+
+    @callback
+    def on_report(event):
+        state=event.data['new_state']
+        reading=None
+        if state is not None and not state.attributes.get('restored'):
+            reading=Reading(event.time_fired.timestamp(),state.state,state.attributes.get('unit_of_measurement'))
+        update(sampler.report,sources[event.data['entity_id']],reading)
+
+    @callback
+    def expire(_now):
+        update(sampler.expire)
+
+    # Changes and identical writes generate disjoint HA events. Do not seed
+    # from snapshots: after reload the old state is not a new report.
+    entry.async_on_unload(async_track_state_change_event(hass,sources,on_report))
+    entry.async_on_unload(async_track_state_report_event(hass,sources,on_report))
+    entry.async_on_unload(async_track_time_interval(hass,expire,timedelta(seconds=1)))
 
 
 class FusionSensor(SensorEntity):
     _attr_should_poll=False
     _attr_has_entity_name=True
-    def __init__(self,entry,sampler,spec):
+    def __init__(self,entry,sampler,spec,writers):
         key,name,field,model=spec
         self.sampler=sampler
         self.field=field
         self.model=model
         self.key=key
+        self.writers=writers
         self._attr_unique_id=f'{entry.entry_id}_{key}'
         self._attr_name=name
         self._attr_device_info=DeviceInfo(identifiers={(DOMAIN,entry.entry_id)},name=entry.title,manufacturer='PowerFusion',model='Alpha local')
@@ -67,6 +82,11 @@ class FusionSensor(SensorEntity):
                 self._attr_device_class=SensorDeviceClass.POWER_FACTOR
                 self._attr_state_class=SensorStateClass.MEASUREMENT
             elif key=='span': self._attr_native_unit_of_measurement='s'
+
+    async def async_added_to_hass(self):
+        write=self.async_write_ha_state
+        self.writers.add(write)
+        self.async_on_remove(lambda: self.writers.discard(write))
 
     @property
     def available(self):

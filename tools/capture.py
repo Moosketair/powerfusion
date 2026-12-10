@@ -1,10 +1,17 @@
 """Opt-in, read-only capture of matching reports over the local HA REST API.
 Never writes to Home Assistant. The token is read from the terminal, not saved.
 """
-import argparse,csv,datetime,getpass,json,math,sys,time,urllib.request,urllib.parse
+import argparse,csv,datetime,getpass,json,math,os,stat,sys,time,urllib.request,urllib.parse
 from ipaddress import ip_address
 from pathlib import Path
 ENERGY={'Wh':1.,'kWh':1000.,'MWh':1e6}; APPARENT={'VA':1.,'kVA':1000.}
+
+
+def direct_opener():
+    # Do not let redirects or ambient proxies receive the bearer token.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self,*a,**kw): return None
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
 
 
 def capture_base(raw):
@@ -43,30 +50,37 @@ def main():
     if args.output.exists(): ap.error('output already exists (choose a new path)')
     token=getpass.getpass('Jeton HA temporaire (ne sera pas enregistré) : ')
     if not token.strip(): ap.error('token required')
-    # Reject redirects and ambient proxies so the token stays on the direct connection.
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self,*a,**kw): return None
-    opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    opener=direct_opener()
     def fetch(entity,units):
         req=urllib.request.Request(base+'/api/states/'+urllib.parse.quote(entity,safe='._'),headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
         with opener.open(req,timeout=5) as response: d=json.load(response)
-        t=datetime.datetime.fromisoformat(d.get('last_reported') or d['last_updated']).timestamp()
+        t=datetime.datetime.fromisoformat(d['last_reported']).timestamp()
         value=float(d['state'])*units[d['attributes']['unit_of_measurement']]
         if not math.isfinite(value) or value<0: raise ValueError('invalid measurement')
         return t,value
-    stop=time.monotonic()+args.minutes*60;last=None;origin=None;e0=None;n=0;skips=0
-    with args.output.open('x',newline='') as f:
+    stop=time.monotonic()+args.minutes*60;last=None;origin=None;e0=None;previous_e=None;n=0;skips=0
+    with open(args.output,'x',newline='',opener=lambda path,flags: os.open(path,flags,0o600)) as f:
+        if stat.S_IMODE(os.fstat(f.fileno()).st_mode)&0o077:
+            print('Le système de fichiers ne garantit pas un fichier privé : aucune donnée écrite.',
+                  file=sys.stderr)
+            return 1
         w=csv.writer(f);w.writerow(['timestamp','east_wh','sinsts_va']);f.flush()
         try:
             while time.monotonic()<stop:
                 try:
-                    a,e=fetch(args.energy,ENERGY);b,s=fetch(args.apparent,APPARENT)
+                    a,e=fetch(args.energy,ENERGY)
+                    if 0<=time.time()-a<=30 and (previous_e is None or a>previous_e[0]):
+                        if previous_e is not None and e<previous_e[1]-1e-6:
+                            print('Index en baisse : capture arrêtée avant la rupture.',file=sys.stderr)
+                            break
+                        previous_e=(a,e)
+                    b,s=fetch(args.apparent,APPARENT)
                     now=time.time()
-                    if abs(a-b)<=2.5 and -1<=now-a<=30 and -1<=now-b<=30 and (last is None or a>last[0] and b>last[1]):
+                    if (previous_e==(a,e) and abs(a-b)<=2.5 and 0<=now-a<=30 and 0<=now-b<=30
+                            and (last is None or a>last[0] and b>last[1])):
                         t=(a+b)/2
                         if origin is None: origin=t;e0=e
                         # Use elapsed time and a shifted index; avoid exporting the meter's lifetime total.
-                        if e<e0: raise ValueError('meter reset; start a new capture')
                         w.writerow([round(t-origin,3),round(e-e0,6),s]);f.flush();last=(a,b);n+=1
                 except (OSError,ValueError,KeyError,TypeError) as err:
                     skips+=1

@@ -14,7 +14,8 @@
     "error": {
       "invalid_energy": "A numeric total_increasing Wh, kWh or MWh sensor is required.",
       "invalid_apparent": "A numeric VA or kVA sensor is required.",
-      "same_source": "Select two different sensors."
+      "same_source": "Select two different sensors.",
+      "invalid_quantum": "Enter a finite index resolution."
     },
     "abort": {
       "already_configured": "This pair is already configured."

@@ -14,7 +14,8 @@
     "error": {
       "invalid_energy": "Index numérique croissant en Wh, kWh ou MWh requis.",
       "invalid_apparent": "Capteur numérique en VA ou kVA requis.",
-      "same_source": "Deux capteurs différents sont nécessaires."
+      "same_source": "Deux capteurs différents sont nécessaires.",
+      "invalid_quantum": "Saisir une résolution finie pour l’index."
     },
     "abort": {
       "already_configured": "Cette paire est déjà configurée."

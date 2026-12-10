@@ -1,0 +1,6 @@
+{
+  "domain": "pf_qualification",
+  "name": "PowerFusion lab probe",
+  "version": "0.0.0",
+  "dependencies": ["recorder"]
+}

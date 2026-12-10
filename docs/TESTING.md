@@ -1,0 +1,33 @@
+# Reproduction et qualification
+
+## Tests Python et simulations
+
+Depuis la racine, sans Home Assistant ni dépendance externe :
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -v
+PYTHONDONTWRITEBYTECODE=1 python3 tools/benchmark.py --seed 701 > /tmp/opencode/pf-701.csv
+PYTHONDONTWRITEBYTECODE=1 python3 tools/benchmark.py --seed 12345 > /tmp/opencode/pf-12345.csv
+cmp benchmark.csv /tmp/opencode/pf-701.csv
+cmp benchmark_validation.csv /tmp/opencode/pf-12345.csv
+```
+
+Le dossier de sortie peut être remplacé par un dossier temporaire local hors Git. `TEST_RESULTS.txt` est le témoin livré avec le prototype, pas un journal généré à chaque exécution. Le commit racine `8a78db6` conserve les 15 tests d'origine et les CSV bruts. Les nouveaux tests couvrent les rapports asynchrones modélisés, la remise à zéro, les interruptions, la causalité du préfixe et les règles de rejeu segmenté. Les timestamps invalides et le recul horloge sont injectés dans l'unité d'appariement, pas dans l'horloge du serveur.
+
+## Core réel dans un labo Docker
+
+Production : lecture seule de la version (`docker exec homeassistant python -m homeassistant --version`) et de l'identifiant image (`docker inspect --type container --format '{{.Image}}' homeassistant`). Aucun fichier de configuration inspecté.
+
+```bash
+bash tests/ha_lab/run.sh
+```
+
+Images locales épinglées au Core 2026.12.1 (`af38cf2f…`, Python 3.14.10) et à Mosquitto (`7b68caf9…`). Les variables `PF_CORE_IMAGE` / `PF_BROKER_IMAGE` permettent de référencer les mêmes images locales par identifiant complet. Le test vérifie explicitement la version du Core cible ; le probe utilise des détails internes de cette version. Docker doit supporter un bridge interne en mode `isolated`. Aucun pull, aucune association à un réseau ou volume de production, aucun port publié ; Mosquitto écoute sur le loopback du Core isolé. Le dépôt est monté en lecture seule et la config est créée dans le conteneur. Le script supprime ses seuls conteneurs et son réseau au terme du test.
+
+Le scénario exerce les API REST et WebSocket utilisées par l'interface, pas les clics/rendus du navigateur. Les entrées MQTT factices ne parlent pas au vrai Zigbee2MQTT. Les tests incluent silence de 30 s, réémission d'une valeur en cache, valeurs identiques valides, reprise, redémarrage du processus Core, suppression des entrées puis retrait des fichiers dans le labo. Le probe, copié séparément et jamais fourni dans `custom_components/powerfusion`, compte les vrais abonnements et timers, et demande explicitement une compilation de statistiques Recorder pour éviter d'attendre une frontière de cinq minutes. Il ne valide pas toutes les bases distantes ni les politiques Recorder de production.
+
+## Captures
+
+Privilégier les diagnostics de l'intégration : `python3 tools/benchmark.py --diagnostics fichier.json`. Le rejeu lit le quantum du diagnostic et ne relie pas deux segments v2. Un v2 sans numéro de segment valide est refusé. Le format v1 reste lisible mais ne signale pas les coupures brèves. Les données sans référence de puissance active n'ont pas de MAE/P95 ; l'écart d'énergie sur les milieux de paires n'est pas celui des publications HA.
+
+`tools/capture.py` reste une alternative REST passive et manuelle. Elle nécessite `last_reported`, exige une connexion directe (sans proxy ambiant ni redirection), abandonne si le fichier ne peut être privé, et s'arrête sur baisse d'un index EAST nouvellement observé même sans SINSTS appariable. Elle lit les états séquentiellement, peut perdre des rapports entre deux lectures et ne capture pas la provenance compteur. Sur Core 2026.12.1, le JSON REST déjà sérialisé peut conserver un `last_reported` antérieur après une écriture strictement identique, contrairement au bus : ne pas s'en servir pour mesurer la couverture des rapports ou conclure qu'une source est silencieuse. Conserver les traces hors dépôt, ou dans `powerfusion-local/` (ignoré) sur un système de fichiers privé. Ne jamais déposer de trace réelle ou de diagnostic dans Git.
