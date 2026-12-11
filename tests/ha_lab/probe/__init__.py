@@ -89,6 +89,19 @@ async def async_setup(hass, config):
         runtime.observation.clock = lambda: time() + seconds
         return {}
 
+    async def shift_receipt_gate(call):
+        from custom_components.powerfusion import sensor as component
+        seconds = call.data["seconds"]
+        component.time = lambda: time() + seconds
+        return {}
+
+    async def reference_probe(call):
+        runtime = hass.config_entries.async_get_entry(call.data["entry_id"]).runtime_data
+        observation = runtime.observation
+        span = observation.horizons.lifetime
+        return {"anchored": observation.east_anchor is not None, "continuous": span.continuous,
+                "reference_s": span.reference_s}
+
     async def bounce_binding(call):
         entry = hass.config_entries.async_get_entry(call.data["entry_id"])
         other = hass.config_entries.async_get_entry(call.data["target_entry_id"])
@@ -133,7 +146,8 @@ async def async_setup(hass, config):
                             ('report_times', report_times), ('shorten_control', shorten_control),
                             ('rebind_fixture_sources', rebind_fixture_sources), ('block_checkpoint', block_checkpoint),
                             ('checkpoint_started', checkpoint_started), ('shift_projection', shift_projection),
-                            ('shift_control_clock', shift_control_clock),
+                            ('shift_control_clock', shift_control_clock), ('shift_receipt_gate', shift_receipt_gate),
+                            ('reference_probe', reference_probe),
                             ('bounce_binding', bounce_binding), ('source_latches', source_latches),
                             ('begin_failed_unload', begin_failed_unload), ('finish_failed_unload', finish_failed_unload)):
         hass.services.async_register('pf_qualification', service, action,

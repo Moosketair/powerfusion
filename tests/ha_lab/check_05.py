@@ -4,6 +4,7 @@ from contextlib import closing
 from datetime import datetime
 import json
 import math
+import os
 from pathlib import Path
 import shutil
 import socket
@@ -65,7 +66,7 @@ async def atomic(directory):
         if phase == "before":
             assert (total, restored) == (7., None)
         else:
-            assert total == 9. and restored[4][3:5] == [2., 4.]
+            assert total == 9. and restored[4][3:5] == [2., "4.0"]
     valid = path.read_bytes()
     path.write_text('{"version":1,"total_wh":9,"longitudinal":"broken"}')
     try:
@@ -94,9 +95,38 @@ async def atomic(directory):
     written = path.read_bytes()
     assert await runtime._save() and path.read_bytes() == written and not runtime._dirty()
     data = read_ledger(path)
-    assert data[0] == engine.total_wh and data[1][4][4] == 9.
+    assert data[0] == engine.total_wh and data[1][4][4] == "9.0"
     assert engine.observation.telemetry.storage_errors == 1
     mark("atomic extended ledger: SIGKILL before/after rename; idempotent retry after failed directory sync")
+
+
+def measure_abstention(lab, ledger, source, ids, durable):
+    """Count observed atomic replacements while only the follow-up evolves."""
+    def checked():
+        with ledger.open("rb") as file:
+            stat = os.fstat(file.fileno())
+            contents = json.load(file)
+        assert contents["total_wh"] / 1000. == durable
+        return (stat.st_ino, stat.st_mtime_ns), stat.st_size
+
+    signature, _ = checked()
+    since = time.monotonic()
+    checkpoints = bytes_written = 0
+    increment = 0
+    while time.monotonic() - since < 47:
+        increment += 1
+        lab.set_state(source, 49701074 + increment, unit_of_measurement="Wh")
+        time.sleep(1.)
+        assert lab.value(ids["fixed"]) is None
+        current, size = checked()
+        if current != signature:
+            signature = current
+            checkpoints += 1
+            bytes_written += size
+    elapsed = time.monotonic() - since
+    assert 2 <= checkpoints <= 4 and bytes_written > 0
+    mark(f"ledger during abstention: {checkpoints} replacements, {bytes_written} serialized bytes "
+         f"in {elapsed:.1f} s, unchanged energy")
 
 
 def exercise(lab):
@@ -172,6 +202,20 @@ def exercise(lab):
     assert lab.value(ids["fixed"]) is None
     assert control_value == (lab.value(ids["deviation"]), lab.value(ids["error"]))
     assert attrs()["last_valid_at"] == block["last_valid_at"]
+    before = lab.probe("reference_probe", a)
+    assert before["anchored"]
+    rejected = lab.diag(a)["reports"].get("energy_late_ha_event", 0)
+    lab.probe("shift_receipt_gate", a, seconds=5)
+    lab.set_state(ea, 49701070, unit_of_measurement="invalid-unit")
+    until(lambda: lab.diag(a)["reports"].get("energy_late_ha_event", 0) > rejected, "late invalid EAST observed")
+    assert lab.probe("reference_probe", a) == {**before, "anchored": False}
+    lab.probe("shift_receipt_gate", a, seconds=0)
+    lab.set_state(ea, 49701072, unit_of_measurement="Wh")
+    until(lambda: lab.probe("reference_probe", a)["anchored"], "new EAST anchor after rejected state")
+    assert lab.probe("reference_probe", a)["reference_s"] == before["reference_s"]
+    lab.set_state(ea, 49701074, unit_of_measurement="Wh")
+    until(lambda: not lab.probe("reference_probe", a)["continuous"], "reference does not bridge the invalid state")
+    mark("late invalid EAST cuts independent reference without feeding the power engine")
     lab.probe("shift_control_clock", a, seconds=-3600)
     until(lambda: attrs().get("control_state") == "suspended" and attrs().get("horizons") is None,
           "clock overlap suspends comparisons")
@@ -199,6 +243,7 @@ def exercise(lab):
     assert counts[ids["fixed"]][0] > counts[ids["error"]][0] > 0
     mark("fresh → historical, UTC rollback/restore, reload and Recorder (rows, max chars): " +
          repr([counts[ids[key]] for key in ("fixed", "deviation", "error")]))
+    measure_abstention(lab, ledger, ea, ids, durable)
     lab.core.kill()
     assert lab.core.wait(timeout=20) < 0
     lab.boot()

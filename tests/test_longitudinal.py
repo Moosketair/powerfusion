@@ -1,5 +1,6 @@
 import asyncio
 from datetime import datetime, timezone
+from decimal import Decimal
 import importlib
 import json
 import random
@@ -78,6 +79,26 @@ class HorizonTests(unittest.TestCase):
         self.assertEqual(view["global"]["deviation_kwh"], .002)
         self.assertIsNone(view["global"]["error_pct"])
         self.assertEqual(view["missing"], {"east_kwh": 0., "observed_s": 0., "status": "known"})
+
+    def test_fractional_quantum_threshold_uses_exact_east_sums(self):
+        minimum = 10 * Decimal("0.07")
+        for value, defined in (("0.69999999999999999", False), ("0.70", True), ("0.70000000000000001", True)):
+            with self.subTest(value=value):
+                h = Horizons(WALL)
+                split = Decimal("0.28")
+                h.add(Aggregate.interval(WALL, WALL + 30, 30, .3, split, 30))
+                h.add(Aggregate.interval(WALL + 30, WALL + 60, 30, .3, Decimal(value) - split, 30))
+                for d in (h, Horizons(0., restored(h))):
+                    view = d.views(WALL + 60, minimum)["hour"]
+                    self.assertEqual(view["global"]["error_pct"] is not None, defined)
+                    self.assertEqual(view["coherence"]["error_pct"] is not None, defined)
+        # Exercise the observer's own quantum wiring, without float rounding.
+        w = FixtureClock()
+        a = Observed(0, .07, 0., clock=w)
+        w.up(a, 1, "energy", "100.00", "Wh")
+        w.up(a, 13, "energy", "100.70", "Wh")
+        a.observation.refresh(a)
+        self.assertEqual(a.observation.attributes["horizons"]["hour"]["global"]["error_pct"], -100.)
 
     def test_rolling_retention_and_no_partial_bucket_proration(self):
         h = Horizons(WALL)
@@ -173,6 +194,28 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(h.lifetime.east_wh, 19.)
         self.assertIsNone(h.views(WALL + 445, 10)["since_start"]["global"])
         self.assertEqual(a.observation.telemetry.inconsistent["reference_gap"], 1)
+
+    def test_sinsts_inconsistency_does_not_cut_a_plausible_east_reference(self):
+        w = FixtureClock()
+        a = Observed(0, 1, 0., clock=w)
+        w.up(a, 0, "apparent", 100, "VA")
+        w.up(a, 0, "energy", 100, "Wh")
+        w.up(a, 5, "energy", 101, "Wh")
+        w.up(a, 12, "energy", 111, "Wh")
+        self.assertEqual(a.status, "inconsistent_window")
+        self.assertIsNone(a.watts)
+        w.up(a, 24, "energy", 114, "Wh")
+        h = a.observation.horizons
+        view = h.views(WALL + 24, 1)["hour"]
+        self.assertEqual(view["global"]["east_kwh"], .014)
+        self.assertEqual(view["global"]["estimated_kwh"], 0.)
+        self.assertEqual(view["missing"], {"east_kwh": .014, "observed_s": 24., "status": "known"})
+        # A true EAST jump is rejected by the reference's own envelope,
+        # irrespective of whether the power estimator processes that window.
+        w.up(a, 25, "energy", 10_000, "Wh")
+        w.up(a, 35, "energy", 10_002, "Wh")
+        self.assertEqual(h.lifetime.east_wh, 16.)
+        self.assertFalse(h.lifetime.continuous)
 
     def test_clock_discontinuity_never_stitches_deltas_or_relabels_blocks(self):
         w = FixtureClock()

@@ -1,6 +1,7 @@
 """Receipt-time energy comparisons; no estimator inputs or retrospective energy."""
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from math import isfinite
 
 FINE_S, COARSE_S = 300, 1800
@@ -8,6 +9,7 @@ HORIZONS = {"hour": 3600, "day": 86400, "week": 604800, "since_start": None}
 RETENTION = {FINE_S: 7200, COARSE_S: HORIZONS["week"] + 2 * COARSE_S}
 EPS = 1e-6
 MAX_WALL = 253402300799.  # UTC datetime limit
+EAST_FIELDS = (4, 8, 10)
 
 
 def utc(ts):
@@ -24,22 +26,25 @@ class Aggregate:
     end: float
     reference_s: float
     estimated_wh: float
-    east_wh: float
+    east_wh: Decimal
     covered_s: float
     compared_s: float
     compared_estimated_wh: float
-    compared_east_wh: float
+    compared_east_wh: Decimal
     missing_observed_s: float
-    missing_east_wh: float
+    missing_east_wh: Decimal
     continuous: bool = True
 
     @classmethod
     def interval(cls, start, end, duration, calculated, east, covered):
+        if not isinstance(east, Decimal):
+            east = Decimal(str(east))
         complete = covered > 0. and duration - covered <= EPS
         empty = covered == 0.
         return cls(start, end, duration, calculated, east, covered,
                    duration if complete else 0., calculated if complete else 0.,
-                   east if complete else 0., duration if empty else 0., east if empty else 0.)
+                   east if complete else Decimal(0), duration if empty else 0.,
+                   east if empty else Decimal(0))
 
     def append(self, other):
         if other.start < self.end:
@@ -54,19 +59,35 @@ class Aggregate:
                 self.missing_observed_s, self.missing_east_wh)
 
     def row(self):
-        return (self.start, self.end, *self.sums(), self.continuous)
+        row = [self.start, self.end, *self.sums(), self.continuous]
+        for i in EAST_FIELDS:
+            row[i] = str(row[i])
+        return row
 
     @classmethod
     def restore(cls, row):
-        if (not isinstance(row, list) or len(row) != 12 or type(row[-1]) is not bool
-                or not all(numeric(x) and 0 <= x <= 1e15 for x in row[:-1])):
+        if not isinstance(row, list) or len(row) != 12 or type(row[-1]) is not bool:
             raise ValueError("invalid comparison aggregate")
-        a = cls(*row)
+        values = row.copy()
+        for i, value in enumerate(values[:-1]):
+            if i in EAST_FIELDS:
+                try:
+                    if not isinstance(value, str) or not 1 <= len(value) <= 64:
+                        raise ValueError("invalid comparison reference")
+                    decimal = Decimal(value)
+                except InvalidOperation as err:
+                    raise ValueError("invalid comparison reference") from err
+                if not decimal.is_finite() or not 0 <= decimal <= 10**15:
+                    raise ValueError("invalid comparison reference")
+                values[i] = decimal
+            elif not numeric(value) or not 0 <= value <= 1e15:
+                raise ValueError("invalid comparison aggregate")
+        a = cls(*values)
         if (not 0 <= a.start < a.end <= MAX_WALL or not 0 < a.reference_s <= a.end - a.start + .01
                 or not 0 <= a.compared_s <= a.covered_s + EPS <= a.reference_s + 2 * EPS
                 or a.missing_observed_s > a.reference_s - a.covered_s + EPS
                 or a.compared_estimated_wh > a.estimated_wh + EPS
-                or a.compared_east_wh + a.missing_east_wh > a.east_wh + EPS
+                or a.compared_east_wh + a.missing_east_wh > a.east_wh
                 or (a.continuous and abs(a.reference_s - (a.end - a.start)) > .01)):
             raise ValueError("inconsistent comparison aggregate")
         return a
@@ -94,9 +115,10 @@ class Block:
 
 
 def energy(calculated, east, minimum_wh):
-    return {"estimated_kwh": calculated / 1000., "east_kwh": east / 1000.,
-            "deviation_kwh": (calculated - east) / 1000.,
-            "error_pct": 100. * (calculated - east) / east if east >= minimum_wh else None}
+    east_wh = float(east)
+    return {"estimated_kwh": calculated / 1000., "east_kwh": east_wh / 1000.,
+            "deviation_kwh": (calculated - east_wh) / 1000.,
+            "error_pct": 100. * (calculated - east_wh) / east_wh if east >= minimum_wh else None}
 
 
 class Horizons:
@@ -209,7 +231,7 @@ def describe(span, lower, now, nominal, minimum_wh):
         }
     if span.missing_observed_s or (span.continuous and duration - span.covered_s <= EPS):
         unknown = duration - span.covered_s - span.missing_observed_s
-        result["missing"] = {"east_kwh": span.missing_east_wh / 1000.,
+        result["missing"] = {"east_kwh": float(span.missing_east_wh) / 1000.,
                              "observed_s": round(span.missing_observed_s, 3),
                              "status": "partial" if unknown > EPS or not span.continuous else "known"}
     return result

@@ -57,7 +57,7 @@ class Observation:
             return
         t0, wall0, value0, total0, covered0 = previous
         duration = engine.now - t0
-        delta = float(value - value0)
+        delta = value - value0
         if (not 0. < duration <= REFERENCE_GAP_S or self.wall <= wall0
                 or not 0 <= delta <= EAST_ENVELOPE_W * duration / 3600. + 2 * engine.quantum):
             self.telemetry.inconsistent["reference_gap" if duration > REFERENCE_GAP_S else "reference_interval"] += 1
@@ -120,7 +120,7 @@ class Observation:
         if periodic or force or (self.view_key is not None and self.clock_valid != self.view_key[2]):
             self.next_attributes = engine.now + ATTRIBUTE_INTERVAL_S
             now = max(self.horizons.started, self.wall)
-            self.horizon_attrs = self.horizons.views(now, 10 * engine.quantum) if self.clock_valid else None
+            self.horizon_attrs = self.horizons.views(now, 10 * engine.digital_quantum) if self.clock_valid else None
             self.horizon_as_of = utc(now) if self.clock_valid else None
         attrs = {"last_valid_at": utc(block.end) if block else None,
                  "block_start": utc(block.start) if block else None, "block_end": utc(block.end) if block else None,
@@ -179,14 +179,15 @@ class ObservedAvailability(Availability):
     def report(self, now, source, value, unit=None, **options):
         tracked = (f"{source}_observed_change", f"{source}_proven")
         previous = sum(self.counters[key] for key in tracked)
-        rejected = tuple(self.counters[x] for x in ("invalid", "resets", "inconsistent"))
+        invalid, reset = self.counters["invalid"], self.counters["resets"]
         super().report(now, source, value, unit, **options)
         if source == "energy":
-            invalid, reset, inconsistent = rejected
-            if (self.counters["invalid"] > invalid or self.counters["resets"] > reset
-                    or self.counters["inconsistent"] > inconsistent):
+            if self.counters["invalid"] > invalid or self.counters["resets"] > reset:
                 self.observation.cut_reference()
             if sum(self.counters[key] for key in tracked) > previous:
+                # The independent reference also covers estimator abstention.
+                # Its own adjacent-delta validation rejects EAST jumps;
+                # SINSTS contradictions do not by themselves invalidate EAST.
                 self.observation.east(self, self.values[source])
 
     def invalidate(self, now, reason):

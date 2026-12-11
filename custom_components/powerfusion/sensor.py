@@ -97,6 +97,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
         elif not -1. <= (age := time() - event.time_fired.timestamp()) <= 2.:
             runtime.engine.advance(now)
             runtime.engine.counters[f"{source}_late_ha_event"] += 1
+            if source == "energy" and value_of(source, state) is None:
+                # Late data still cannot enter the estimator. An observed
+                # invalid EAST state does, however, disqualify an interval
+                # crossing it for the independent longitudinal comparison.
+                runtime.observation.cut_reference()
         else:
             old_value = value_of(source, old) if not lost(old) else None
             reported = event.event_type == EVENT_STATE_REPORTED
