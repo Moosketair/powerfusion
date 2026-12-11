@@ -183,24 +183,33 @@ def main():
         rows = [(t, source, value, "VA" if source == "apparent" else "Wh",
                  {"cached": True} if origin == "cache" else {}) for t, source, value, _, origin in raw]
         run(name, rows, truth, steps)
-    profiles = []
+    profiles = {}
     if args.profile:
         rows, truth, _ = phase_fixture(10000, seed)
         rows = sorted(rows)
-        for cls in classes:
-            def work():
-                for _ in range(16):
-                    a = cls(0)
-                    for t, s, v, unit, opt in rows:
-                        a.report(t, s, v, unit, **opt)
-            t = time.process_time()
-            work()
-            cpu = (time.process_time() - t) * 1e6 / (16 * len(rows))
-            tracemalloc.start()
-            work()
-            peak = tracemalloc.get_traced_memory()[1]
-            tracemalloc.stop()
-            profiles.append({"cpu_us_per_event": round(cpu, 3), "peak_bytes": peak})
+        observed = [import_module(alias + ".observation").ObservedAvailability
+                    for alias in ("pf06_ref", "pf06_candidate")]
+        for label, engines in (("engine", classes), ("with_observation", observed)):
+            scores = []
+            for cls in engines:
+                def work():
+                    for _ in range(16):
+                        wall = [1_700_000_000.]
+                        a = cls(0, 1., 0., clock=lambda: wall[0]) if label == "with_observation" else cls(0)
+                        for t, s, v, unit, opt in rows:
+                            wall[0] = 1_700_000_000. + t
+                            a.report(t, s, v, unit, **opt)
+                            if label == "with_observation":
+                                a.observation.refresh(a)
+                t = time.process_time()
+                work()
+                cpu = (time.process_time() - t) * 1e6 / (16 * len(rows))
+                tracemalloc.start()
+                work()
+                peak = tracemalloc.get_traced_memory()[1]
+                tracemalloc.stop()
+                scores.append({"cpu_us_per_event": round(cpu, 3), "peak_bytes": peak})
+            profiles[label] = scores
     print(json.dumps({"stage": args.stage, "synthetic": result, "profiling_alpha3_alpha4": profiles,
                       "observed_no_power_truth_alpha3_alpha4": real_inputs(classes, args.r02_private, args.bundle)},
                      indent=2, allow_nan=False))
