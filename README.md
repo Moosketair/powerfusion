@@ -4,7 +4,7 @@ Intégration Home Assistant autonome, passive et expérimentale. Elle estime la 
 
 ## Utilisation dans un Core de test
 
-**0.1.0-alpha.3 — candidat local, non livré.** Le Core de qualification est **2026.12.1**. Le canal du pilote reste exclusivement HACS ; pas de mise à jour manuelle du pilote. Voir [installation et retour arrière](docs/INSTALLATION.md) et [labo isolé](docs/TESTING.md). La recette alpha.2 se poursuit ; la précision instantanée réelle reste non démontrée.
+**0.1.0-alpha.3 — pré-release expérimentale.** Seul le Core **2026.12.1** a été qualifié. Le canal du pilote reste exclusivement HACS/Marketplace ; pas de mise à jour manuelle. Voir [mise à jour et retour arrière](docs/INSTALLATION.md) et [labo isolé](docs/TESTING.md). La précision instantanée réelle reste non démontrée.
 
 Le flux d’ajout HA demande les entités EAST (index en Wh, kWh ou MWh) et SINSTS (VA ou kVA) ainsi que le quantum (1 Wh par défaut). Le registre doit identifier les canaux MQTT `EAST` et `SINSTS` du même LiXee `ZLinky_TIC`. Ne pas mélanger soutirage, injection et net.
 

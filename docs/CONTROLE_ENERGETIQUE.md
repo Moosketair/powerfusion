@@ -1,4 +1,4 @@
-# Contrôle énergétique — candidat local 0.1.0-alpha.3
+# Contrôle énergétique — 0.1.0-alpha.3
 
 **EAST reste la référence.** Toute comparaison se fait sur les mêmes bornes de **réception Home Assistant**, et non sur des dates d’acquisition au compteur. EAST alimente aussi l’estimateur : ce contrôle ne démontre ni sa précision instantanée ni sa précision métrologique.
 

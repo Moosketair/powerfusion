@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0-alpha.3 — candidat local non livré
+## 0.1.0-alpha.3 — pré-release expérimentale
 
 - Conserve le dernier bloc de contrôle valable avec âge, bornes et fraîcheur ; le cumul et les quatre identifiants sont inchangés.
 - Ajoute les horizons 1 h, 24 h, 7 j et depuis le début du nouveau suivi, en séparant bilan global, cohérence sur intervalles couverts et EAST mesuré pendant les interruptions.
