@@ -3,7 +3,7 @@ from decimal import Decimal
 from time import time
 
 from .acquisition import CONTROL_HORIZON, MAX_AGE
-from .availability import Availability, EAST_ENVELOPE_W, LONG_WINDOW
+from .availability import Availability, EAST_WH_PER_S, LONG_WINDOW
 from .longitudinal import Aggregate, Block, EPS, Horizons, utc
 from .telemetry import Telemetry
 
@@ -13,7 +13,6 @@ CLOCK_STEP_S = .5
 # This is a conservative reference comparison bound, not a freshness proof
 # or a new estimate. The power engine never consumes these intervals.
 REFERENCE_GAP_S = LONG_WINDOW
-REFERENCE_MAX_WH_PER_S = Decimal(str(EAST_ENVELOPE_W)) / 3600
 
 
 class Observation:
@@ -43,6 +42,7 @@ class Observation:
         if abs(offset - self.offset) >= CLOCK_STEP_S:
             self.offset = offset
             self.clock_epoch += 1
+            self.telemetry.utc_epoch_changes += 1
             self.cut_reference()
         self.wall = self.offset + mono
         self.clock_valid = self.wall >= self.horizons.latest
@@ -65,7 +65,7 @@ class Observation:
         t0, wall0, value0, total0, covered0 = previous
         duration = engine.now - t0
         delta = value - value0
-        ceiling = REFERENCE_MAX_WH_PER_S * Decimal(str(duration)) + 2 * engine.digital_quantum
+        ceiling = EAST_WH_PER_S * Decimal(str(duration)) + 2 * engine.digital_quantum
         if not (0. < duration <= REFERENCE_GAP_S and self.wall > wall0 and 0 <= delta <= ceiling):
             self.telemetry.inconsistent["reference_gap" if duration > REFERENCE_GAP_S else "reference_interval"] += 1
             return
@@ -158,6 +158,7 @@ class ObservedAvailability(Availability):
 
     def advance(self, now):
         old, until, method, status = self.now, self.deadline, self.method, self.status
+        window_failure = self.window_failure
         parameter, average, apparent = self.parameter_at, self.average_at, self.va_at
         good = super().advance(now)
         obs = self.observation
@@ -178,7 +179,8 @@ class ObservedAvailability(Availability):
         elif status == "invalid_source":
             status = ("invalid_east_and_sinsts" if self.blocked == {"energy", "apparent"} else
                       "invalid_east" if "energy" in self.blocked else "invalid_sinsts")
-        obs.telemetry.observe(covered, method, max(0., now - old - covered), status)
+        obs.telemetry.observe(covered, method, max(0., now - old - covered), status,
+                              window_failure if status == "inconsistent_window" else None)
         expired = obs.telemetry.expired
         east = None
         for name, anchor in (("east_ratio", parameter), ("east_mean", average), ("sinsts", apparent)):
@@ -222,11 +224,14 @@ class ObservedAvailability(Availability):
         if self.method is not None:
             self.observation.telemetry.calculated[self.method] += 1
 
-    def _inconsistent(self, east):
-        kind = "window_envelope"
-        if self.points:
-            t, e0, _, _ = self.points[-1]
-            if east - e0 > EAST_ENVELOPE_W * (self.now - t) / 3600. + 2 * self.quantum:
-                kind = "east_step_envelope"
-        self.observation.telemetry.inconsistent[kind] += 1
-        super()._inconsistent(east)
+    def _window_event(self, kind, width=None, excess=None):
+        super()._window_event(kind, width, excess)
+        self.observation.telemetry.window_event(kind, self.va, width, excess, self.quantum)
+
+    def _inconsistent(self, east, kind, width):
+        counts = self.observation.telemetry.inconsistent
+        counts[kind] += 1
+        if kind != "east_step_envelope":
+            # Legacy category remains readable; do not sum it with detailed categories.
+            counts["window_envelope"] += 1
+        super()._inconsistent(east, kind, width)

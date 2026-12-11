@@ -14,7 +14,7 @@ from .runtime import Runtime
 from .sources import source_device
 
 DOMAIN = "powerfusion"
-RELOAD_LATCHES: HassKey[dict[str, frozenset[str]]] = HassKey("powerfusion.reload_latches")
+RELOAD_LATCHES: HassKey[dict[str, tuple[frozenset[str], bool]]] = HassKey("powerfusion.reload_latches")
 
 
 def ledger_path(hass, entry):
@@ -35,7 +35,12 @@ async def async_setup_entry(hass, entry):
     previous = latches.get(entry.entry_id)
     engine = ObservedAvailability(monotonic(), entry.data["quantum_wh"], total, observation)
     if previous is not None:
-        engine.blocked.update(previous)
+        blocked, disputed = previous
+        engine.blocked.update(blocked)
+        if disputed:
+            engine.ratio_disputed = True
+            engine.window_failure = "active_apparent_mismatch"
+            engine.status = "inconsistent_window"
     runtime = entry.runtime_data = Runtime(hass, path, engine, reattached=previous is not None)
 
     async def on_stop(_event):
@@ -59,7 +64,8 @@ async def async_unload_entry(hass, entry):
     await runtime.retire(monotonic())
     # Carry only negative evidence within this Core process. In particular,
     # an explicitly removed state must not look like a first-time absence.
-    hass.data.setdefault(RELOAD_LATCHES, {})[entry.entry_id] = frozenset(runtime.engine.blocked)
+    hass.data.setdefault(RELOAD_LATCHES, {})[entry.entry_id] = (
+        frozenset(runtime.engine.blocked), runtime.engine.ratio_disputed)
     return True
 
 

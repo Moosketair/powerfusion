@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.4 — candidat local
+
+- En cas d'incompatibilité active/apparente, essaie une ancre EAST plus récente réellement observée, avec les mêmes bornes, preuves et seuils ; aucune marge temporelle ajoutée.
+- Sépare les rejets EAST courts, EAST sur fenêtre et active/apparente. Si aucune fenêtre n'est compatible, coupe et exige un nouveau ratio avant tout repli.
+- Conserve le ledger et le suivi longitudinal alpha.3, les quatre entités et les diagnostics existants.
+
 ## 0.1.0-alpha.3 — pré-release expérimentale
 
 - Conserve le dernier bloc de contrôle valable avec âge, bornes et fraîcheur ; le cumul et les quatre identifiants sont inchangés.

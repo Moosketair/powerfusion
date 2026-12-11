@@ -17,4 +17,4 @@ Le prototype et les lots locaux ne constituent pas une publication. Pour le paqu
 
 Le [lot 01](CHARACTERIZATION_01.md) est une preuve historique ; ses anciennes pistes concernant les pinces sont caduques. Le [lot 02](QUALIFICATION_02.md) compare une acquisition asynchrone bornée aux cinq estimateurs historiques, et isole comptabilité et contrôle. Le [lot 04](QUALIFICATION_04.md) qualifie le candidat hérité du lot 03 pour une alpha expérimentale, sans choix définitif ni déploiement.
 
-Le lot 05 prépare un [contrôle énergétique longitudinal](CONTROLE_ENERGETIQUE.md) au-dessus du candidat livré, sans modifier l'estimateur. L'alpha.3 reste locale et la recette alpha.2 se poursuit de manière indépendante.
+L'alpha.3 publique apporte le [contrôle énergétique longitudinal](CONTROLE_ENERGETIQUE.md). Le [lot 06](FENETRES_06.md) traite les rejets du ratio sur des fenêtres asynchrones, sans déploiement ni publication du candidat alpha.4.

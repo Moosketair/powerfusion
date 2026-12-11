@@ -24,6 +24,10 @@ Après validation du lot 03 : [qualification](QUALIFICATION_04.md) de l'amorçag
 
 [Contrôle énergétique](CONTROLE_ENERGETIQUE.md) sur la base de l'alpha.2 publique. Énergie et puissance estimée inchangées ; aucun déploiement, tag ou publication dans ce lot.
 
+## 06 — Fenêtres asynchrones à forte charge
+
+[Enquête, correction et reproduction](FENETRES_06.md) sur alpha.3 publique. Candidat alpha.4 local ; aucune livraison ni modification de production.
+
 ## Plus tard, après validation
 
 Rechercher une preuve par champ, puis étudier une politique d'égalité mieux informée sans supposer la fraîcheur. Si une référence indépendante existe déjà, qualifier sa réponse et sa synchronisation avant de comparer l'instantané. Ni achats, ni pinces, ni apprentissage. Qualifier ensuite les versions cibles et les prérequis HACS, seulement après autorisation.

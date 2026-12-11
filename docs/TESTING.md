@@ -68,6 +68,18 @@ Le scénario démarre le code de l'alpha.2 publique, produit un cumul non nul et
 
 Dans l'image Core avec le dépôt et l'archive de référence montés en lecture seule : `python tools/profile_control.py --reference /reference`. Ajouter `--memory` pour la mesure séparée avec `tracemalloc`. Le rejeu synthétique de huit jours compare un digest par événement (puissance, méthode, échéance, états, Wh et temps couvert), puis mesure le CPU et la taille d'un checkpoint au terme du rejeu.
 
+## Lot 06 : paquet, migration et retour à alpha.3
+
+```bash
+# WORK : dossier temporaire privé neuf hors Git
+git archive v0.1.0-alpha.3 | tar -x -C "$WORK"
+python3 tools/package_alpha.py --release-repository Moosketair/powerfusion --out "$WORK/candidate.zip"
+PF_LAB_CHECK=check_06.py PF_LAB_PACKAGE="$WORK/candidate.zip" \
+  PF_LAB_ROLLBACK="$WORK/custom_components/powerfusion" PF_CORE_IMAGE="$CORE_IMAGE_ID" bash tests/ha_lab/run.sh
+```
+
+Le scénario vérifie le ZIP par le lecteur Marketplace, un ledger et un bloc non nuls d'alpha.3, la conservation de ce bloc, des horizons, de la date de départ, des identifiants et du cumul, une fenêtre à forte charge via l'adaptateur réel, l'abstention après perte explicite, l'écriture atomique et le retour à alpha.3. Les références et les [rejeux séparés](FENETRES_06.md#reproduction) s'exécutent hors production. Le contrôle HACS local valide les métadonnées et le paquet, pas une mise à jour distante non publiée.
+
 ## Captures
 
 Les diagnostics v3 ne contiennent plus de trace réutilisable. Pour les preuves v1/v2 historiques : `python3 tools/benchmark.py --diagnostics fichier.json`. Le rejeu v2 respecte le quantum et exige la segmentation ; les données réelles sans référence indépendante n'ont pas de MAE/P95 en W.

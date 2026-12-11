@@ -18,7 +18,8 @@ FILES = (
     "sampling.py", "sensor.py", "sources.py", "telemetry.py",
     "manifest.json", "strings.json", "translations/en.json", "translations/fr.json", "brand/icon.png",
 )
-PUBLIC = ("hacs.json", "README.md", "CHANGELOG.md", "docs/INSTALLATION.md", "docs/CONTROLE_ENERGETIQUE.md")
+PUBLIC = ("hacs.json", "README.md", "CHANGELOG.md", "docs/INSTALLATION.md", "docs/CONTROLE_ENERGETIQUE.md",
+          "docs/FENETRES_06.md")
 VERSION = re.compile(r"0\.1\.0-alpha\.[1-9]\d*")
 
 

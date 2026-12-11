@@ -1,4 +1,5 @@
 """Receipt-time ZLinky candidate with independent evidence lifetimes."""
+from decimal import Decimal
 from math import isfinite
 
 from .acquisition import Acquisition, MAX_AGE, WINDOW, east_value
@@ -6,6 +7,7 @@ from .acquisition import Acquisition, MAX_AGE, WINDOW, east_value
 LONG_WINDOW = 300.
 MAX_PROOF_DELAY = 2.
 EAST_ENVELOPE_W = 36_000.
+EAST_WH_PER_S = Decimal(str(EAST_ENVELOPE_W)) / 3600
 
 
 class Availability(Acquisition):
@@ -21,6 +23,8 @@ class Availability(Acquisition):
         self.cut_at = now
         self.method = self.average = self.average_at = None
         self.zero_proven = False
+        self.window_failure = None
+        self.ratio_disputed = False
 
     def _no_output(self, reason):
         self.watts = self.deadline = self.method = None
@@ -42,6 +46,7 @@ class Availability(Acquisition):
     def advance(self, now):
         if not isfinite(now) or now < self.now:
             self._break("clock_fault")
+            self.counters["clock_faults"] += 1
             return False
         if self.deadline is not None:
             dt = max(0., min(now, self.deadline) - self.now)
@@ -138,25 +143,29 @@ class Availability(Acquisition):
         renewed = False
         if progressed and self.points:
             t, e0, _, _ = self.points[-1]
-            if east - e0 > EAST_ENVELOPE_W * (self.now - t) / 3600. + 2 * self.quantum:
-                self._inconsistent(east)
+            if not self._east_fits(self.now - t, east - e0):
+                self._inconsistent(east, "east_step_envelope", self.now - t)
                 return
             # Prefer the oldest qualifying anchor in 60 s; only extend if no
             # qualifying short anchor exists, using at most 300 s of history.
             short_east = long_east = short_ratio = long_ratio = None
+            apparent_continuous = False
             minimum = 2 * self.digital_quantum
             for t, e0, vah0, covered0 in self.points:
                 dt, de = self.now - t, east - e0
                 if dt < 10. or de < minimum:
                     break  # both quantities are monotone within the segment
                 short = dt <= WINDOW
-                data = dt, float(de), self.apparent_vah - vah0
+                data = dt, de, self.apparent_vah - vah0
                 if short and short_east is None:
                     short_east = data
                 if not short and long_east is None:
                     long_east = data
                 vah = data[2]
-                if self.va_at is not None and vah > 0. and abs(self.apparent_covered_s - covered0 - dt) < 1e-6:
+                if self.va_at is not None and abs(self.apparent_covered_s - covered0 - dt) < 1e-6:
+                    apparent_continuous = True
+                    if vah <= 0.:
+                        continue
                     if short:
                         short_ratio = data
                         break
@@ -166,28 +175,79 @@ class Availability(Acquisition):
             ratio, average = short_ratio or long_ratio, short_east or long_east
             if average is not None:
                 dt, delta, _ = average
-                # Refuse implausible jumps; no stale VA is borrowed as a bound.
-                if (delta > EAST_ENVELOPE_W * dt / 3600. + 2 * self.quantum
-                        or (ratio is not None and ratio[1] > ratio[2] + 2 * self.quantum)):
-                    self._inconsistent(east)
+                if not self._east_fits(dt, delta):
+                    self._inconsistent(east, "east_window_envelope", dt)
                     return
-                self.average, self.average_at = 3600. * delta / dt, stamped
+                if ratio is not None:
+                    width, active, apparent = ratio
+                    if not self._east_fits(width, active):
+                        self._inconsistent(east, "east_window_envelope", width)
+                        return
+                    if not self._ratio_fits(active, apparent):
+                        self._window_event("active_apparent_mismatch", width, float(active) - apparent)
+                        ratio = self._alternate_ratio(east, width)
+                        if ratio is None:
+                            # Do not publish a mean that would mask an
+                            # unresolved contradiction with present SINSTS.
+                            self._window_event("east_fallback_refused")
+                            self._inconsistent(east, "active_apparent_mismatch", width)
+                            return
+                        self._window_event("ratio_alternate_accepted", ratio[0])
+                else:
+                    self._window_event("sinsts_nonpositive_integral" if apparent_continuous
+                                       else "sinsts_coverage_insufficient", dt)
+                self.average, self.average_at = 3600. * float(delta) / dt, stamped
                 renewed = True
             if ratio is not None:
                 _, delta, vah = ratio
-                self.parameter, self.parameter_at = min(1., delta / vah), stamped
+                self.parameter, self.parameter_at = min(1., float(delta) / vah), stamped
+                self.ratio_disputed = False
         self.points.append(point)
         self._publish(renewed)
+        if renewed and ratio is None:
+            if self.method == "east_mean":
+                self._window_event("east_fallback_accepted")
+            elif self.method is None:
+                self._window_event("east_fallback_refused")
         if progressed:
             self._compare(east)
 
-    def _inconsistent(self, east):
+    def _east_fits(self, dt, energy):
+        return energy <= EAST_WH_PER_S * Decimal(str(dt)) + 2 * self.digital_quantum
+
+    def _ratio_fits(self, energy, vah):
+        return energy <= Decimal(str(vah)) + 2 * self.digital_quantum
+
+    def _alternate_ratio(self, east, failed_width):
+        """Retry only newer real anchors, keeping the right bound and both guards."""
+        for t, e0, vah0, covered0 in self.points:
+            dt, de = self.now - t, east - e0
+            if dt < 10. or de < 2 * self.digital_quantum:
+                break
+            if dt >= failed_width:
+                continue
+            vah = self.apparent_vah - vah0
+            if (vah > 0. and abs(self.apparent_covered_s - covered0 - dt) < 1e-6
+                    and self._east_fits(dt, de) and self._ratio_fits(de, vah)):
+                return dt, de, vah
+        return None
+
+    def _window_event(self, kind, width=None, excess=None):
+        self.counters[kind] += 1
+
+    def _inconsistent(self, east, kind, width):
+        self._window_event("window_reset_complete", width)
         self._break("inconsistent_window")
+        if kind == "active_apparent_mismatch":
+            # Clearing the apparent integral is not evidence that the
+            # contradiction disappeared. Require a compatible new ratio.
+            self.ratio_disputed = True
+        self.window_failure = kind
         self.counters["inconsistent"] += 1
         self.points.append((self.now, east, 0., 0.))
 
     def _publish(self, renewed):
-        if self.blocked:
+        if self.blocked or self.ratio_disputed:
             return
         if self.va == 0.:
             if not self.zero_proven:

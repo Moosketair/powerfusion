@@ -1,0 +1,100 @@
+from math import floor
+import unittest
+
+from test_availability import Availability, apparent, east
+from test_longitudinal import Observed, FixtureClock
+
+
+class WindowTests(unittest.TestCase):
+    def test_receipt_phase_witness_from_a_physically_consistent_load(self):
+        a = Availability(0)
+        p = 9950
+        rows = [(n, "apparent", 10000 + (n // 2) % 2, "VA") for n in range(0, 240, 2)]
+        delays = (2.4, .15, .25, .3, .2, .3)
+        rows += [(n + delays[n // 6 % 6], "energy", 100000 + floor(p * n / 3600), "Wh")
+                 for n in range(1, 234, 6)]
+        for row in sorted(rows):
+            a.report(*row)
+            if a.method == "adaptive_ratio":
+                self.assertLessEqual(a.deadline, min(a.parameter_at, a.va_at) + 30)
+                self.assertLessEqual(a.watts, a.va)
+        self.assertGreater(a.counters["ratio_alternate_accepted"], 0)
+        self.assertEqual(a.counters["inconsistent"], 0)
+        a.advance(240)
+        self.assertGreater(a.covered_s, 220.)
+
+    def test_right_bound_and_quantum_do_not_move_on_alternate(self):
+        a = Availability(0)
+        apparent(a, 0, 10000)
+        east(a, 2, 100)  # delayed oldest counter -> excess over apparent on this window
+        east(a, 6, 115)
+        east(a, 18, 147, received_at=17)
+        self.assertEqual(a.counters["active_apparent_mismatch"], 1)
+        self.assertEqual(a.counters["ratio_alternate_accepted"], 1)
+        self.assertEqual(a.method, "adaptive_ratio")
+        self.assertEqual(a.parameter_at, 17)
+        self.assertEqual(a.deadline, 30)
+        self.assertEqual(a.total_wh, 0)  # no repayment at acceptance
+
+    def test_all_ratios_incompatible_no_repli_on_live_contradiction(self):
+        clock = FixtureClock()
+        a = Observed(0, 1, 0., clock=clock)
+        for t in range(0, 121, 3):
+            clock.up(a, t, "apparent", 1000 + t % 2, "VA")
+            clock.up(a, t + .1, "energy", 10000 + 8 * t // 3, "Wh")
+            self.assertIsNone(a.watts)
+        self.assertGreater(a.counters["active_apparent_mismatch"], 0)
+        self.assertEqual(a.counters["ratio_alternate_accepted"], 0)
+        self.assertEqual(a.counters["east_fallback_accepted"], 0)
+        self.assertEqual(a.total_wh, 0)
+        o = a.observation
+        self.assertEqual(o.telemetry.inconsistent["window_envelope"], o.telemetry.inconsistent["active_apparent_mismatch"])
+        self.assertGreater(o.telemetry.window_causes_s["active_apparent_mismatch"], 0)
+        self.assertIsNotNone(o.horizons.lifetime)
+        self.assertEqual(o.horizons.lifetime.covered_s, 0.)
+        self.assertTrue(o.horizons.lifetime.continuous)
+
+    def test_dispute_clears_only_with_new_ratio_without_retroactive_energy(self):
+        a = Availability(0)
+        apparent(a, 0, 1000)
+        east(a, 1, 100)
+        east(a, 13, 135)
+        self.assertTrue(a.ratio_disputed)
+        east(a, 24, 164)
+        self.assertIsNone(a.watts)
+        apparent(a, 25, 12000)
+        east(a, 27, 172)
+        east(a, 39, 203)
+        self.assertFalse(a.ratio_disputed)
+        self.assertEqual(a.method, "adaptive_ratio")
+        self.assertEqual(a.total_wh, 0.)
+        a.advance(40)
+        self.assertGreater(a.total_wh, 0.)
+
+    def test_accumulated_east_outside_envelope_even_when_each_step_fits(self):
+        a = Availability(0)
+        for t in range(11):
+            east(a, t, t * 11)
+        self.assertIsNone(a.watts)
+        self.assertEqual(a.window_failure, "east_window_envelope")
+        self.assertEqual(a.counters["inconsistent"], 1)
+        self.assertEqual(a.counters["window_reset_complete"], 1)
+
+    def test_east_step_inclusive_fractional_and_exact_crossings(self):
+        for addition, expected in (("110.10", None), ("110.10000000000000001", "east_step_envelope")):
+            a = Availability(0, quantum=.05)
+            east(a, 1., "100")
+            east(a, 2., addition)
+            self.assertEqual(a.window_failure, expected)
+
+    def test_alternate_requires_continuous_apparent_and_minimum_age(self):
+        a = Availability(30)
+        a.points.extend([(10., 0, 0., 0.), (15., 30, 2., 10.), (21., 60, 12., 20.)])
+        a.apparent_vah, a.apparent_covered_s = 100., 22.
+        self.assertIsNone(a._alternate_ratio(90, 21.))
+        a.apparent_covered_s = 25.
+        self.assertEqual(a._alternate_ratio(90, 21.), (15., 60, 98.))
+
+
+if __name__ == "__main__":
+    unittest.main()
