@@ -142,7 +142,8 @@ def exercise(lab):
     lab.boot()
     wait_total(old["total_wh"] / 1000., "unchanged alpha.2 energy")
     assert lab.entities(a) == ids and lab.value(ids["error"]) is None
-    attrs = lambda: lab.state(ids["deviation"])["attributes"]
+    def attrs():
+        return (lab.state(ids["deviation"]) or {}).get("attributes", {})
     started = datetime.fromisoformat(attrs()["longitudinal_started_at"]).timestamp()
     assert migration_at - .001 <= started <= time.time()
     assert attrs()["freshness"] == "no_result"
@@ -152,7 +153,7 @@ def exercise(lab):
     lab.probe("shorten_control", a)
     samples(49701002, 34, step=2)
     try:
-        block = until(lambda: attrs() if attrs()["freshness"] == "fresh" else None, "fresh retained block")
+        block = until(lambda: attrs() if attrs().get("freshness") == "fresh" else None, "fresh retained block")
     except AssertionError as err:
         raise AssertionError((lab.diag(a), lab.state(ids["fixed"]), attrs())) from err
     control_value = lab.value(ids["deviation"]), lab.value(ids["error"])
