@@ -64,11 +64,11 @@ async def async_setup(hass, config):
         started = checkpoints[entry.entry_id] = Event()
         write = component.write_total
 
-        def delayed(path, amount):
+        def delayed(path, amount, *extra):
             if path == runtime.path:
                 started.set()
                 Event().wait(45)
-            return write(path, amount)
+            return write(path, amount, *extra)
 
         component.write_total = delayed
         runtime.next_checkpoint = monotonic()
@@ -81,6 +81,12 @@ async def async_setup(hass, config):
         from custom_components.powerfusion import runtime as component
         seconds = call.data["seconds"]
         component.time = lambda: time() + seconds
+        return {}
+
+    async def shift_control_clock(call):
+        runtime = hass.config_entries.async_get_entry(call.data["entry_id"]).runtime_data
+        seconds = call.data["seconds"]
+        runtime.observation.clock = lambda: time() + seconds
         return {}
 
     async def bounce_binding(call):
@@ -99,9 +105,9 @@ async def async_setup(hass, config):
         started, release = Event(), Event()
         write = component.write_total
 
-        def held_failure(path, amount):
+        def held_failure(path, amount, *extra):
             if path != runtime.path:
-                return write(path, amount)
+                return write(path, amount, *extra)
             started.set()
             release.wait(25)
             raise OSError("fixture: failed final checkpoint")
@@ -127,6 +133,7 @@ async def async_setup(hass, config):
                             ('report_times', report_times), ('shorten_control', shorten_control),
                             ('rebind_fixture_sources', rebind_fixture_sources), ('block_checkpoint', block_checkpoint),
                             ('checkpoint_started', checkpoint_started), ('shift_projection', shift_projection),
+                            ('shift_control_clock', shift_control_clock),
                             ('bounce_binding', bounce_binding), ('source_latches', source_latches),
                             ('begin_failed_unload', begin_failed_unload), ('finish_failed_unload', finish_failed_unload)):
         hass.services.async_register('pf_qualification', service, action,

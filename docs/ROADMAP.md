@@ -20,6 +20,10 @@ Autorisé après validation du lot 02 avec réserves. [Protocole](PROTOCOL_03.md
 
 Après validation du lot 03 : [qualification](QUALIFICATION_04.md) de l'amorçage, observation passive et paquet local `0.1.0-alpha.2`. Toute [livraison](LIVRAISON_ALPHA.md) relève d'une autorisation distincte, pas d'un autre macro-lot de développement.
 
+## 05 — Contrôle longitudinal et diagnostics
+
+[Contrôle énergétique](CONTROLE_ENERGETIQUE.md) sur la base de l'alpha.2 publique. Énergie et puissance estimée inchangées ; aucun déploiement, tag ou publication dans ce lot.
+
 ## Plus tard, après validation
 
 Rechercher une preuve par champ, puis étudier une politique d'égalité mieux informée sans supposer la fraîcheur. Si une référence indépendante existe déjà, qualifier sa réponse et sa synchronisation avant de comparer l'instantané. Ni achats, ni pinces, ni apprentissage. Qualifier ensuite les versions cibles et les prérequis HACS, seulement après autorisation.

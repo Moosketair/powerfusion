@@ -21,6 +21,9 @@ class Runtime:
         self.reattached = reattached
         self.committed_wh = engine.total_wh
         self.writers = set()
+        self.control_writers = set()
+        self.observation = getattr(engine, "observation", None)
+        self.committed_revision = 0
         self.active = True
         self.pending = None
         self.closing = None
@@ -50,6 +53,9 @@ class Runtime:
             self._published = values
             for write in tuple(self.writers):
                 write()
+        if self.observation is not None and self.observation.refresh(self.engine):
+            for write in tuple(self.control_writers):
+                write()
 
     def subscribe(self, entry, unsubscribe):
         def detach():
@@ -71,23 +77,34 @@ class Runtime:
         if (self.active and not self.retired and now >= self.next_checkpoint
                 and (self.pending is None or self.pending.done())):
             self.next_checkpoint = now + CHECKPOINT_S
-            if self.committed_wh != self.engine.total_wh:
+            if self._dirty():
                 # Not entry-background work: shutdown/reload must not cancel an
                 # executor write and race it with a new runtime or removal.
                 self.pending = self.hass.async_create_task(self._save(), "PowerFusion energy checkpoint")
 
+    def _dirty(self):
+        return (self.committed_wh != self.engine.total_wh or
+                (self.observation is not None and self.committed_revision != self.observation.revision))
+
     async def _save(self):
         snapshot = self.engine.total_wh
-        if snapshot == self.committed_wh:
+        if not self._dirty():
             return True
+        if self.observation is None:
+            revision, extra = 0, ()
+        else:
+            revision, extra = self.observation.revision, (self.observation.horizons.snapshot(),)
         try:
-            await self.hass.async_add_executor_job(write_total, self.path, snapshot)
+            await self.hass.async_add_executor_job(write_total, self.path, snapshot, *extra)
         except (OSError, ValueError, WriteError):
+            if self.observation is not None:
+                self.observation.telemetry.storage_errors += 1
             if not self.storage_error:
                 _LOGGER.exception("PowerFusion checkpoint failed; keeping the last committed energy")
             self.storage_error = True
             return False
         self.committed_wh = snapshot
+        self.committed_revision = revision
         self.storage_error = False
         self.publish()
         return True

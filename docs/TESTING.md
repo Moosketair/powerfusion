@@ -53,6 +53,21 @@ PF_LAB_CHECK=check_04.py \
 
 Le premier ZIP est lu depuis le montage **lecture seule** par `RepositoryArchive` de Marketplace sur le vrai Core, et ses fichiers sont les seuls fichiers PowerFusion installés par ce test. L'archive 03 ne sert qu'au retour arrière. `bash tests/ha_lab/run.sh` reste la non-régression de migration/stockage. Pour reproduire le scénario 03 complet avec sa politique d'absence ancienne, exécuter `check_03.py` **depuis une archive complète du commit `aaf3604`**. Le scénario 04 réutilise ses vérifications communes, puis teste distinctement le démarrage sans état.
 
+## Lot 05 : alpha.2 → candidat local → retour arrière
+
+```bash
+# WORK : dossier temporaire privé neuf, absolu et hors Git
+git archive v0.1.0-alpha.2 | tar -x -C "$WORK"
+(cd "$WORK" && PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests -q)
+python3 tools/package_alpha.py --release-repository Moosketair/powerfusion --out "$WORK/candidate.zip"
+PF_LAB_CHECK=check_05.py PF_LAB_PACKAGE="$WORK/candidate.zip" \
+  PF_LAB_ROLLBACK="$WORK/custom_components/powerfusion" bash tests/ha_lab/run.sh
+```
+
+Le scénario démarre le code de l'alpha.2 publique, produit un cumul non nul et migre vers le ZIP exact du candidat par le lecteur Marketplace. Il vérifie les valeurs historiques, les quatre identifiants, les sauts UTC, le redémarrage, la compatibilité dans l'autre sens, la reprise après réécriture alpha.2, Recorder et le retrait. Il injecte séparément des interruptions autour du remplacement atomique et de la synchronisation du répertoire. La fenêtre ramenée à 10 s par le probe dans ce scénario n'affecte que le labo ; le test pur garde les 300 s réels. Ni OAuth ni catalogue/installation HACS distante du candidat ne sont exercés sans livraison.
+
+Dans l'image Core avec le dépôt et l'archive de référence montés en lecture seule : `python tools/profile_control.py --reference /reference`. Ajouter `--memory` pour la mesure séparée avec `tracemalloc`. Le rejeu synthétique de huit jours compare un digest par événement (puissance, méthode, échéance, états, Wh et temps couvert), puis mesure le CPU et la taille d'un checkpoint au terme du rejeu.
+
 ## Captures
 
 Les diagnostics v3 ne contiennent plus de trace réutilisable. Pour les preuves v1/v2 historiques : `python3 tools/benchmark.py --diagnostics fichier.json`. Le rejeu v2 respecte le quantum et exige la segmentation ; les données réelles sans référence indépendante n'ont pas de MAE/P95 en W.

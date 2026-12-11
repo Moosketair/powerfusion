@@ -1,4 +1,6 @@
-# Installer et retirer PowerFusion 0.1.0-alpha.2
+# Installation et retrait de PowerFusion
+
+**Candidat local 0.1.0-alpha.3, non livré :** conserver l’alpha.2 chez le pilote jusqu'à autorisation explicite. HACS reste le canal exclusif du pilote ; aucune installation ou mise à jour manuelle chez lui. Les instructions ci-dessous pour l’alpha.2 et le labo ne constituent pas une autorisation. Voir le [contrôle énergétique](CONTROLE_ENERGETIQUE.md) pour les attributs et la migration du candidat.
 
 **Alpha expérimentale.** La précision instantanée réelle et la disponibilité en production restent à mesurer. N'installez cette version que si la [pré-release GitHub](https://github.com/Moosketair/powerfusion/releases/tag/v0.1.0-alpha.2) et l'empreinte publiée sont disponibles, après accord du pilote. Le projet est sous [licence MIT](../LICENSE) ; les problèmes se signalent dans les [issues du projet](https://github.com/Moosketair/powerfusion/issues).
 
@@ -21,7 +23,7 @@
 | Puissance active estimée (W) | Estimation, **pas** une mesure certifiée. `method: adaptive_ratio` ou `east_mean` ; le second est une moyenne d'EAST, pas une mesure de la dernière seconde. `sinsts_supported` signifie qu'une observation SINSTS est utilisable par le modèle, pas que la radio ou le compteur est en bonne santé. `valid_until` est une échéance projetée en UTC, pas une date Linky. |
 | Énergie calculée (kWh) | Intégrale des seules périodes valides, dernier total confirmé sur disque. Un trou n'est ni intégré ni rattrapé ; l'index **EAST reste la référence** et la source à utiliser pour le suivi des kWh. |
 | Écart énergétique signé (kWh) | Calculé − EAST sur le dernier bloc complet ≥300 s avec ≥10 quanta, aux mêmes bornes de réception. |
-| Erreur énergétique signée (%) | 100 × écart / ΔEAST sur le même bloc ; indisponible si le bloc ou la référence manque. Ni elle ni l'écart ne constituent une mesure métrologique indépendante. |
+| Erreur énergétique signée (%) | 100 × écart / ΔEAST sur le même bloc. Alpha.3 conserve un bloc valable et le marque historique si obsolète. Ni elle ni l'écart ne constituent une mesure métrologique indépendante. |
 
 Il faut au minimum 10 s et 2 quanta sur deux observations EAST admissibles pour la première estimation. Des publications identiques ou des états restaurés ne démarrent pas le calcul. Un SINSTS activé mais simplement absent à l'attachement ne bloque plus le repli ; une source désactivée dans le registre est refusée. Lors d'un démarrage natif de Core avant tout état SINSTS numérique utilisable, le premier retour de SINSTS à un état numérique non restauré n'autorise qu'une **nouvelle collecte EAST**, pas un ratio. Une suppression d'état annule cette possibilité, même pendant le démarrage. Au rechargement ordinaire ou après une coupure en session, un état `unavailable`, `unknown`, restauré ou supprimé bloque ; le retour numérique (possiblement en cache) ne suffit pas. Un rechargement dans le même Core conserve en RAM un verrou déjà posé, sans conserver d'ancienne valeur. Le zéro et les faibles charges peuvent rester indisponibles bien plus de 30 s. Ne forcez pas des écritures ou des changements d'appareils pour obtenir une valeur.
 

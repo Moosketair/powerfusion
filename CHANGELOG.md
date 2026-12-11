@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.0-alpha.3 — candidat local non livré
+
+- Conserve le dernier bloc de contrôle valable avec âge, bornes et fraîcheur ; le cumul et les quatre identifiants sont inchangés.
+- Ajoute les horizons 1 h, 24 h, 7 j et depuis le début du nouveau suivi, en séparant bilan global, cohérence sur intervalles couverts et EAST mesuré pendant les interruptions.
+- Étend le checkpoint privé et les diagnostics agrégés sans historique Recorder requis. Le moteur de puissance, ses seuils et ses conditions d'abstention sont inchangés.
+
 ## 0.1.0-alpha.2 — pré-version expérimentale
 
 - Démarrage sans état SINSTS : le repli EAST n'attend plus une variation de SINSTS si aucune interruption explicite n'a été observée. Au démarrage natif de Core, après le retour de SINSTS à un état numérique non restauré, seul le repli peut repartir sur de nouvelles progressions EAST. Le premier nombre et les égalités ne deviennent jamais des preuves SINSTS.

@@ -4,7 +4,7 @@ Intégration Home Assistant autonome, passive et expérimentale. Elle estime la 
 
 ## Utilisation dans un Core de test
 
-**0.1.0-alpha.2 — alpha expérimentale.** Le seul Core qualifié est **2026.12.1**, où le Marketplace intégré remplace HACS. Suivez [l’installation, la désinstallation et le retour arrière](docs/INSTALLATION.md). Le [labo isolé](docs/TESTING.md) utilise la véritable image de Core sans configuration de production. La disponibilité en production et la précision instantanée réelle restent à mesurer.
+**0.1.0-alpha.3 — candidat local, non livré.** Le Core de qualification est **2026.12.1**. Le canal du pilote reste exclusivement HACS ; pas de mise à jour manuelle du pilote. Voir [installation et retour arrière](docs/INSTALLATION.md) et [labo isolé](docs/TESTING.md). La recette alpha.2 se poursuit ; la précision instantanée réelle reste non démontrée.
 
 Le flux d’ajout HA demande les entités EAST (index en Wh, kWh ou MWh) et SINSTS (VA ou kVA) ainsi que le quantum (1 Wh par défaut). Le registre doit identifier les canaux MQTT `EAST` et `SINSTS` du même LiXee `ZLinky_TIC`. Ne pas mélanger soutirage, injection et net.
 
@@ -13,7 +13,9 @@ Le flux d’ajout HA demande les entités EAST (index en Wh, kWh ou MWh) et SINS
 | **Puissance active estimée** — W | Une seule sortie provisoire. `method` distingue ratio et moyenne de repli sur EAST ; `sinsts_supported` indique si une observation SINSTS est encore utilisable. `valid_until` borne le maintien. |
 | **Énergie calculée** — kWh | Indicateur de cohérence : intégrale des valeurs estimées pendant leurs intervalles valides, dernier total confirmé sur disque. Le compteur ne rattrape pas les interruptions et ne remplace pas EAST. |
 | **Écart énergétique signé** — kWh | Calculé − EAST sur le dernier bloc complet d’au moins cinq minutes, aux mêmes bornes de réception EAST. |
-| **Erreur énergétique signée** — % | Écart signé rapporté à EAST sur ce même bloc. Indisponible si le bloc est incomplet ou la référence trop petite. |
+| **Erreur énergétique signée** — % | Écart signé rapporté à EAST sur ce même bloc. Sans bloc valide, aucune valeur. Un ancien bloc reste affiché mais marqué historique. |
+
+Les [attributs du contrôle énergétique](docs/CONTROLE_ENERGETIQUE.md) donnent les bornes, la couverture et quatre horizons, ainsi qu’un exemple de carte Lovelace.
 
 Un timestamp de Home Assistant n’identifie pas un nouvel échantillon de chaque champ du compteur. Une égalité ne prolonge donc pas l’échéance. Le repli sur EAST améliore la couverture à VA constants, mais une moyenne peut réagir lentement aux changements de charge et le système doit encore s’abstenir à très faible charge. Les sorties ne remplacent ni un étalon, ni un dispositif de protection. Un accord avec EAST ne prouve pas une précision instantanée.
 

@@ -80,6 +80,8 @@ class Lab02(Lab):
 
 
 def scenario(lab):
+    from custom_components.powerfusion.energy_store import read_ledger
+
     lab.boot()
     lab.onboard()
     assert lab.request("GET", "/api/config")["version"] == "2026.12.1"
@@ -131,7 +133,7 @@ def scenario(lab):
     assert lab.state(ai["error"])["attributes"]["coverage_pct"] == 100
     until(lambda: lab.value(ai["energy"]), "energy checkpoint", 20)
     diag = lab.diag(a)
-    assert diag["format"] == "powerfusion-summary-v3"
+    assert diag["format"] == "powerfusion-summary-v4"
     assert "49701100" not in json.dumps(diag) and "sensor." not in json.dumps(diag)
     assert diag["control"]["coverage_pct"] == 100
     mark("four UI states, signed control and coverage, durable energy and minimized diagnostics")
@@ -148,6 +150,11 @@ def scenario(lab):
     assert any(row["sum"] is not None for row in data[ai["energy"]]), data
     mark("Recorder history, power mean and kWh sum; signed diagnostics are not energy counters")
 
+    file = lab.path / ".storage" / f"powerfusion.energy.{a}"
+    def durable_block():
+        _, control = read_ledger(file)
+        return control and control[3]
+    until(durable_block, "durable control before simulated checkpoint crash", 18)
     valid_until = lab.state(ai["fixed"])["attributes"]["valid_until"]
     lab.publish("a", va=4512, east=49701124)
     until(lambda: lab.diag(a)["reports"].get("apparent_equal", 0) > 0, "observed identical write")
@@ -158,7 +165,8 @@ def scenario(lab):
     lab.rewrite_state(SOURCES["a"][1])
     until(lambda: lab.value(ai["fixed"]) is None, "staleness despite repeated cache", 33)
     assert time.time() >= datetime.fromisoformat(valid_until).timestamp()
-    assert lab.value(ai["error"]) is None
+    old_error = lab.value(ai["error"])
+    assert old_error is not None and lab.state(ai["error"])["attributes"]["freshness"] == "historical"
     lab.publish("a", east=1)
     until(lambda: lab.diag(a)["reports"].get("resets", 0) == 1, "index reset")
     assert lab.value(ai["fixed"]) is None
@@ -168,11 +176,12 @@ def scenario(lab):
     assert lab.core.wait(timeout=20) < 0
     lab.boot()
     until(lambda: lab.value(ai["energy"]) == durable, "same committed energy after abrupt restart")
-    assert lab.value(ai["fixed"]) is None and lab.value(ai["error"]) is None
+    assert lab.value(ai["fixed"]) is None
+    assert lab.value(ai["error"]) is not None
+    assert lab.state(ai["error"])["attributes"]["freshness"] == "historical"
     time.sleep(1.2)
     assert lab.value(ai["energy"]) == durable
-    file = lab.path / ".storage" / f"powerfusion.energy.{a}"
-    assert stat_private(file) and set(json.loads(file.read_text())) == {"version", "total_wh"}
+    assert stat_private(file) and set(json.loads(file.read_text())) == {"version", "total_wh", "longitudinal"}
     lab.request("POST", f"{ENTRY}/{a}/reload", {})
     lab.registrations(2)
     assert lab.entities(a) == ai and lab.value(ai["fixed"]) is None and lab.value(ai["energy"]) == durable

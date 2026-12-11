@@ -8,8 +8,8 @@ from homeassistant.exceptions import ConfigEntryError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util.hass_dict import HassKey
 
-from .availability import Availability
-from .energy_store import read_total
+from .energy_store import read_ledger, read_total
+from .observation import ObservedAvailability
 from .runtime import Runtime
 from .sources import source_device
 
@@ -28,12 +28,12 @@ async def async_setup_entry(hass, entry):
         raise ConfigEntryError("PowerFusion requires EAST and SINSTS from the originally configured ZLinky")
     path = ledger_path(hass, entry)
     try:
-        total = await hass.async_add_executor_job(read_total, path)
+        total, observation = await hass.async_add_executor_job(read_ledger, path)
     except (OSError, ValueError) as err:
         raise ConfigEntryError("Cannot restore PowerFusion calculated energy; ledger left intact") from err
     latches = hass.data.setdefault(RELOAD_LATCHES, {})
     previous = latches.get(entry.entry_id)
-    engine = Availability(monotonic(), entry.data["quantum_wh"], total)
+    engine = ObservedAvailability(monotonic(), entry.data["quantum_wh"], total, observation)
     if previous is not None:
         engine.blocked.update(previous)
     runtime = entry.runtime_data = Runtime(hass, path, engine, reattached=previous is not None)

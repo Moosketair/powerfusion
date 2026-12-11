@@ -77,6 +77,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         now = monotonic()
         state = event.data["new_state"]
         source = sources[event.data["entity_id"]]
+        kind = "reported" if event.event_type == EVENT_STATE_REPORTED else "changed"
+        runtime.observation.telemetry.received[f"{source}_{kind}"] += 1
         old = event.data.get("old_state")
         if not runtime.active or (source == "apparent" and
                                   (state is None or (not lost(old) and value_of(source, old) is not None))):
@@ -181,14 +183,27 @@ class FusionSensor(SensorEntity):
         self._attr_suggested_display_precision = {"fixed": 0, "energy": 4, "deviation": 4, "error": 2}[key]
 
     async def async_added_to_hass(self):
-        write = self.async_write_ha_state
-        self.runtime.writers.add(write)
-        self.async_on_remove(lambda: self.runtime.writers.discard(write))
+        if self.key in {"deviation", "error"}:
+            writers, write = self.runtime.control_writers, self.async_write_ha_state
+        else:
+            writers = self.runtime.writers
+            write = self._publish_power if self.key == "fixed" else self.async_write_ha_state
+        writers.add(write)
+        self.async_on_remove(lambda: writers.discard(write))
+
+    def _publish_power(self):
+        old = self.hass.states.get(self.entity_id)
+        self.async_write_ha_state()
+        state = self.hass.states.get(self.entity_id)
+        if state is not None and (old is None or old.state != state.state or old.attributes != state.attributes):
+            numeric_change = self.available and (old is None or old.state != state.state)
+            self.runtime.observation.telemetry.ha_power_update(monotonic(), numeric_change)
 
     @property
     def available(self):
-        return (self.key == "energy" or (self.runtime.engine.watts is not None if self.key == "fixed"
-                                        else self.runtime.engine.control is not None))
+        # A control can be unknown while its longitudinal views are useful.
+        # HA strips extra attributes from unavailable entities.
+        return self.key != "fixed" or self.runtime.engine.watts is not None
 
     @property
     def native_value(self):
@@ -196,9 +211,10 @@ class FusionSensor(SensorEntity):
             return self.runtime.engine.watts
         if self.key == "energy":
             return self.runtime.committed_wh / 1000.
-        control = self.runtime.engine.control
+        control = self.runtime.observation.horizons.block
         if control is not None:
-            return control.error_wh / 1000. if self.key == "deviation" else control.error_pct
+            error = control.estimated_wh - control.east_wh
+            return error / 1000. if self.key == "deviation" else 100 * error / control.east_wh
         return None
 
     @property
@@ -211,7 +227,5 @@ class FusionSensor(SensorEntity):
                 attrs["sinsts_supported"] = self.runtime.engine.va_at is not None
             return attrs
         if self.key in {"deviation", "error"}:
-            control = self.runtime.engine.control
-            if control is not None:
-                return {"window_s": round(control.duration_s, 3), "coverage_pct": 100}
+            return self.runtime.observation.attributes
         return None
