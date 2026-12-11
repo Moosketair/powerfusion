@@ -1,6 +1,6 @@
 # Lot 06 — Fenêtres asynchrones et disponibilité
 
-Référence : alpha.3 publique (`c71bf1d`). Candidat local alpha.4. EAST reste la référence ; aucune mesure indépendante de puissance instantanée sur l'installation.
+Référence : alpha.3 publique (`c71bf1d`). Correction : alpha.4 expérimentale. EAST reste la référence ; aucune mesure indépendante de puissance instantanée sur l'installation.
 
 ## Enquête et témoin
 
@@ -32,3 +32,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 tools/replay_06.py --reference "$WORK" --stage
 ```
 
 Le banc utilise des graines distinctes de conception et de validation, aucune adaptation sur la validation. Le régime est mesuré après 120 s d'amorçage ; les rejets sont des comptes de session. Les scores temporels utilisent les intersections exactes avec les sorties maintenues et leurs échéances, avec vérité synthétique par seconde. `own` évalue chaque couverture, `common` la même intersection ; le biais global inclut les trous. L'écart type échantillonne à 1 Hz et la réponse est le premier franchissement de la mi-amplitude (60 s max). `--bundle` relit le jeu scellé historique 01 ; `--r02-private` lit `window1.json` et `window2.json` (listes `[temps relatif s, EAST Wh décalé, VA]`, fenêtres de 420 s). Le champ `rejection_causes` ventile les rejets en observant l'appel au rejet **dans la référence alpha.3** ; il n'émule pas sa sélection d'ancre. Ces jeux ne fournissent pas de vérité instantanée et ne sont pas stockés dans Git.
+
+## Recette R03
+
+- Relever localement la version, la date de migration et les diagnostics de session avant/après, sans remise à zéro ni modification des sources. Distinguer une nouvelle session Core du début du suivi longitudinal conservé. Ne pas publier de diagnostics du pilote.
+- Observer les périodes naturelles entre 5 et 12 kW. Consigner `session_s`, `session_coverage_pct`, `timing.outages`, `outage_s` et les durées par cause ; relever `timing.inconsistencies` et `reports.ratio_alternate_accepted`. Ne pas additionner `window_envelope` et ses sous-catégories.
+- Comparer les temps `power_method_s` et les intervalles `ha_power_interval_median` / `ha_power_interval_p95` entre publications numériques de puissance HA, pas entre mesures du compteur.
+- Garder les horizons 1 h, 24 h, 7 j et depuis le début du suivi. Relever séparément le bilan `global`, la `coherence` sur la partie comparable et `missing.east_kwh` sur les interruptions observables. Une valeur manquante n'est pas un zéro ; EAST reste la référence.

@@ -1,10 +1,11 @@
 # Changelog
 
-## 0.1.0-alpha.4 — candidat local
+## 0.1.0-alpha.4 — pré-release expérimentale
 
-- En cas d'incompatibilité active/apparente, essaie une ancre EAST plus récente réellement observée, avec les mêmes bornes, preuves et seuils ; aucune marge temporelle ajoutée.
+- En cas d'incompatibilité active/apparente, essaie une ancre EAST plus récente réellement observée ; borne droite, exigences de preuve et seuils inchangés.
 - Sépare les rejets EAST courts, EAST sur fenêtre et active/apparente. Si aucune fenêtre n'est compatible, coupe et exige un nouveau ratio avant tout repli.
 - Conserve le ledger et le suivi longitudinal alpha.3, les quatre entités et les diagnostics existants.
+- Migration et retour arrière qualifiés sur Core 2026.12.1 et 2026.12.2 isolés. Voir les [limites](docs/FENETRES_06.md) et le [guide HACS/Marketplace](docs/INSTALLATION.md).
 
 ## 0.1.0-alpha.3 — pré-release expérimentale
 
