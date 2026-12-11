@@ -1,5 +1,6 @@
 """Migrate a real alpha.2 installation to the exact alpha.3 package."""
 import asyncio
+from contextlib import closing
 from datetime import datetime
 import json
 import math
@@ -185,14 +186,18 @@ def exercise(lab):
     durable = extended["total_wh"] / 1000.
     assert ledger.stat().st_mode & 0o777 == 0o600 and extended["version"] == 1
     db = lab.path / "home-assistant_v2.db"
-    with sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True) as conn:
-        counts = dict(conn.execute(
-            "SELECT entity_id, count(*) FROM states JOIN states_meta USING(metadata_id) "
-            "WHERE entity_id IN (?, ?, ?) GROUP BY entity_id", (ids["fixed"], ids["deviation"], ids["error"])
-        ))
-    assert counts.get(ids["fixed"], 0) > counts.get(ids["deviation"], 0) > 0
-    mark("fresh → historical, UTC rollback/restore, reload retention and Recorder rows: " +
-         repr([counts.get(ids[key], 0) for key in ("fixed", "deviation", "error")]))
+    with closing(sqlite3.connect(f"{db.as_uri()}?mode=ro", uri=True)) as conn:
+        counts = {entity: (rows, max_chars) for entity, rows, max_chars in conn.execute(
+            "SELECT m.entity_id, count(*), max(length(a.shared_attrs)) "
+            "FROM states s JOIN states_meta m USING(metadata_id) "
+            "LEFT JOIN state_attributes a USING(attributes_id) "
+            "WHERE s.last_updated_ts >= ? AND m.entity_id IN (?, ?, ?) GROUP BY m.entity_id",
+            (migration_at, ids["fixed"], ids["deviation"], ids["error"])
+        )}
+    assert counts[ids["fixed"]][0] > counts[ids["deviation"]][0] > 0
+    assert counts[ids["fixed"]][0] > counts[ids["error"]][0] > 0
+    mark("fresh → historical, UTC rollback/restore, reload and Recorder (rows, max chars): " +
+         repr([counts[ids[key]] for key in ("fixed", "deviation", "error")]))
     lab.core.kill()
     assert lab.core.wait(timeout=20) < 0
     lab.boot()
