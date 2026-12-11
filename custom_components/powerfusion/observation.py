@@ -25,6 +25,7 @@ class Observation:
         self.clock_valid = wall >= self.horizons.latest
         self.telemetry = Telemetry()
         self.east_anchor = self.block_anchor = None
+        self.late_east_cut_at = None
         self.last_attempt = None
         self.last_valid_mono = None
         self.revision = int(restored is None)
@@ -46,6 +47,10 @@ class Observation:
 
     def cut_reference(self):
         self.east_anchor = None
+
+    def reject_late_east(self, now):
+        self.cut_reference()
+        self.late_east_cut_at = now
 
     def east(self, engine, value):
         if not self.clock_valid or (self.east_anchor is None and self.horizons.lifetime
@@ -75,7 +80,9 @@ class Observation:
             self.last_attempt = None
             return
         mark = engine.control
-        if mark is None:
+        if self.late_east_cut_at is not None and previous[0] <= self.late_east_cut_at:
+            self.last_attempt = "late_invalid_east"
+        elif mark is None:
             self.last_attempt = ("coverage_gap" if abs(engine.covered_s - previous[3]
                                                        - (engine.now - previous[0])) >= EPS
                                  else "east_delta_too_small")
@@ -95,13 +102,17 @@ class Observation:
                                          else self.wall - block.end if self.clock_valid else None)
         fresh = (block is not None and age is not None and 0 <= age < CONTROL_MAX_AGE_S
                  and self.clock_valid and engine.control is not None and self.last_attempt == "valid"
-                 and self.block_anchor is not None and self.block_anchor[1] == self.clock_epoch)
+                 and self.block_anchor is not None and self.block_anchor[1] == self.clock_epoch
+                 and (self.late_east_cut_at is None or (self.last_valid_mono is not None
+                                                       and self.last_valid_mono > self.late_east_cut_at)))
         if not self.clock_valid:
             state, reason = "suspended", "clock_discontinuity"
         elif engine.watts is None:
             state, reason = "waiting_power", engine.status
         elif engine.anchor is None:
             state, reason = "waiting_east", "no_east_anchor"
+        elif self.late_east_cut_at is not None and engine.anchor[0] <= self.late_east_cut_at:
+            state, reason = "collecting", "late_invalid_east"
         elif self.block_anchor is not None and self.block_anchor[1] != self.clock_epoch:
             state, reason = "collecting", "clock_discontinuity"
         elif self.last_attempt not in (None, "valid"):

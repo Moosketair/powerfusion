@@ -217,6 +217,28 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(h.lifetime.east_wh, 16.)
         self.assertFalse(h.lifetime.continuous)
 
+    def test_late_invalid_east_marks_a_retained_block_and_rejects_a_crossing_block(self):
+        w = FixtureClock()
+        a = Observed(0, 1, 0., clock=w)
+        w.fill(a, 0, 352)
+        o = a.observation
+        o.refresh(a)
+        self.assertEqual(o.attributes["freshness"], "fresh")
+        previous = o.horizons.block
+        w.up(a, 352)
+        o.reject_late_east(a.now)
+        self.assertIsNotNone(a.watts)
+        o.refresh(a)
+        self.assertEqual(o.attributes["freshness"], "historical")
+        w.fill(a, 352, 650)
+        self.assertIsNotNone(a.control)
+        self.assertEqual(o.horizons.block, previous)
+        self.assertEqual(o.telemetry.controls["late_invalid_east"], 1)
+        w.fill(a, 656, 1000)
+        o.refresh(a)
+        self.assertEqual(o.attributes["freshness"], "fresh")
+        self.assertGreater(o.horizons.block.start, previous.end)
+
     def test_clock_discontinuity_never_stitches_deltas_or_relabels_blocks(self):
         w = FixtureClock()
         a = Observed(0, 1, 0., clock=w)

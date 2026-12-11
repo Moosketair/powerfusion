@@ -101,7 +101,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
                 # Late data still cannot enter the estimator. An observed
                 # invalid EAST state does, however, disqualify an interval
                 # crossing it for the independent longitudinal comparison.
-                runtime.observation.cut_reference()
+                runtime.observation.reject_late_east(now)
         else:
             old_value = value_of(source, old) if not lost(old) else None
             reported = event.event_type == EVENT_STATE_REPORTED
