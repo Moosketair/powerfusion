@@ -1,4 +1,5 @@
 """Non-invasive hooks on the qualified receipt-time engine."""
+from decimal import Decimal
 from time import time
 
 from .acquisition import CONTROL_HORIZON, MAX_AGE
@@ -12,6 +13,7 @@ CLOCK_STEP_S = .5
 # This is a conservative reference comparison bound, not a freshness proof
 # or a new estimate. The power engine never consumes these intervals.
 REFERENCE_GAP_S = LONG_WINDOW
+REFERENCE_MAX_WH_PER_S = Decimal(str(EAST_ENVELOPE_W)) / 3600
 
 
 class Observation:
@@ -63,8 +65,8 @@ class Observation:
         t0, wall0, value0, total0, covered0 = previous
         duration = engine.now - t0
         delta = value - value0
-        if (not 0. < duration <= REFERENCE_GAP_S or self.wall <= wall0
-                or not 0 <= delta <= EAST_ENVELOPE_W * duration / 3600. + 2 * engine.quantum):
+        ceiling = REFERENCE_MAX_WH_PER_S * Decimal(str(duration)) + 2 * engine.digital_quantum
+        if not (0. < duration <= REFERENCE_GAP_S and self.wall > wall0 and 0 <= delta <= ceiling):
             self.telemetry.inconsistent["reference_gap" if duration > REFERENCE_GAP_S else "reference_interval"] += 1
             return
         covered = max(0., min(duration, engine.covered_s - covered0))

@@ -239,6 +239,21 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(o.attributes["freshness"], "fresh")
         self.assertGreater(o.horizons.block.start, previous.end)
 
+    def test_fractional_plausibility_limit_is_inclusive_for_reference_only(self):
+        for end, accepted in (("110.09999999999999999", True), ("110.10", True),
+                              ("110.10000000000000001", False)):
+            with self.subTest(end=end):
+                w = FixtureClock()
+                a = Observed(0, .05, 0., clock=w)
+                base = Availability(0, .05, 0.)
+                for engine in (a, base):
+                    w.up(engine, 1, "energy", "100.00", "Wh")
+                    w.up(engine, 2, "energy", end, "Wh")
+                self.assertEqual({key: vars(a)[key] for key in vars(base)}, vars(base))
+                o = a.observation
+                self.assertEqual(o.horizons.lifetime is not None, accepted)
+                self.assertEqual(o.telemetry.inconsistent["reference_interval"], 0 if accepted else 1)
+
     def test_clock_discontinuity_never_stitches_deltas_or_relabels_blocks(self):
         w = FixtureClock()
         a = Observed(0, 1, 0., clock=w)
