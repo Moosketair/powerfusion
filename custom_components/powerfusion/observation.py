@@ -176,8 +176,9 @@ class ObservedAvailability(Availability):
             status = "evidence_expired"
         if status == "evidence_expired":
             status = obs.expiry_cause
-        elif status == "invalid_source":
+        elif status in {"invalid_source", "late_invalid_east", "late_invalid_sinsts"}:
             status = ("invalid_east_and_sinsts" if self.blocked == {"energy", "apparent"} else
+                      status if status != "invalid_source" else
                       "invalid_east" if "energy" in self.blocked else "invalid_sinsts")
         obs.telemetry.observe(covered, method, max(0., now - old - covered), status,
                               window_failure if status == "inconsistent_window" else None)

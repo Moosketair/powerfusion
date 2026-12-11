@@ -120,7 +120,13 @@ class Availability(Acquisition):
             self.counters[f"{source}_proven"] += 1
         self.last_observation[source] = stamped
         self.values[source] = val
-        self.blocked.discard(source)
+        if source in self.blocked:
+            self.blocked.remove(source)
+            late_reason = "late_invalid_east" if source == "energy" else "late_invalid_sinsts"
+            if self.blocked and self.status == late_reason:
+                # Another source still blocks the estimator. Do not retain
+                # the more specific cause for the field that just recovered.
+                self.status = "invalid_source"
         if source == "energy" and previous is not None and val < previous:
             self._break("counter_reset")
             self.counters["resets"] += 1
@@ -175,9 +181,11 @@ class Availability(Acquisition):
                     if short:
                         if short_ratio is None:
                             short_ratio = data
-                        # At zero, a newer zero-area window may contradict
-                        # EAST even if an older, positive one is admissible.
-                        if self.va != 0.:
+                        # The newest prior point has the largest VAh prefix.
+                        # If even its window has positive area, no newer
+                        # zero-area candidate exists. Instantaneous VA is
+                        # not equivalent (a positive sample at now adds 0).
+                        if self.points[-1][2] < self.apparent_vah:
                             break
                     elif long_ratio is None:
                         long_ratio = data

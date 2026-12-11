@@ -100,6 +100,26 @@ class WindowTests(unittest.TestCase):
         self.assertTrue(a.ratio_disputed)
         self.assertIsNone(a.watts)
 
+    def test_coincident_positive_sinsts_adds_no_area_to_ending_window(self):
+        for order in (("apparent", "energy"), ("energy", "apparent")):
+            with self.subTest(order=order):
+                a = Availability(0)
+                apparent(a, 0, 12000)
+                east(a, 1, 100)
+                east(a, 14, 127)
+                apparent(a, 15, 0)
+                east(a, 16, 130)
+                a.advance(28)
+                before = a.total_wh
+                values = {"apparent": (12001, "VA"), "energy": (141, "Wh")}
+                for source in order:
+                    a.report(28, source, *values[source])
+                self.assertEqual(a.window_failure, "active_apparent_mismatch")
+                self.assertTrue(a.ratio_disputed)
+                self.assertIsNone(a.watts)
+                a.advance(29)
+                self.assertEqual(a.total_wh, before)
+
     def test_recovered_field_not_blamed_for_remaining_ratio_dispute(self):
         clock = FixtureClock()
         a = Observed(0, 1, 0., clock=clock)
@@ -114,6 +134,32 @@ class WindowTests(unittest.TestCase):
         telemetry = a.observation.telemetry
         self.assertEqual(telemetry.causes_s["invalid_sinsts"], 1.)
         self.assertEqual(telemetry.window_causes_s["active_apparent_mismatch"], 6.)
+
+    def test_two_late_latches_are_attributed_to_remaining_source_then_dispute(self):
+        for first, last in (("apparent", "energy"), ("energy", "apparent")):
+            with self.subTest(first=first):
+                w = FixtureClock()
+                a = Observed(0, 1, 0., clock=w)
+                w.up(a, 0, "apparent", 1000, "VA")
+                w.up(a, 1, "energy", 100, "Wh")
+                w.up(a, 13, "energy", 135, "Wh")
+                w.up(a, 14)
+                a.reject_late_source(last)
+                w.up(a, 15)
+                a.reject_late_source(first)
+                values = {"apparent": (1001, "VA"), "energy": (153, "Wh")}
+                w.up(a, 16, first, *values[first])
+                self.assertEqual(a.blocked, {last})
+                self.assertEqual(a.status, "invalid_source")
+                w.up(a, 20, last, *values[last])
+                self.assertEqual(a.status, "inconsistent_window")
+                self.assertFalse(a.blocked)
+                self.assertIsNone(a.watts)
+                w.up(a, 25)
+                t = a.observation.telemetry
+                self.assertEqual(t.causes_s["invalid_east_and_sinsts"], 1.)
+                self.assertEqual(t.causes_s["invalid_east" if last == "energy" else "invalid_sinsts"], 4.)
+                self.assertEqual(t.window_causes_s["active_apparent_mismatch"], 6.)
 
     def test_late_invalid_sinsts_cannot_reuse_old_points_or_start_fallback(self):
         a = Availability(0)
