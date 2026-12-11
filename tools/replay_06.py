@@ -7,6 +7,7 @@ import math
 from pathlib import Path
 import random
 from statistics import median, pstdev
+import sys
 import time
 import tracemalloc
 
@@ -128,15 +129,49 @@ def quality(runs, truth, steps, warm=120):
 
 
 def real_inputs(classes, r02, bundle):
+    class BaselineRejections(classes[0]):
+        def __init__(self, start):
+            super().__init__(start)
+            self.causes = Counter()
+
+        def _inconsistent(self, east):
+            # Inspect the frozen alpha.3 caller, not a second implementation
+            # of its anchor selection. The instrumentation never feeds it data.
+            frame = sys._getframe(1)
+            assert frame.f_code is classes[0]._estimate.__code__
+            state = frame.f_locals
+            if "average" not in state:
+                reason = "east_step_envelope"
+            else:
+                dt, delta, _ = state["average"]
+                if delta > 36000. * dt / 3600. + 2 * self.quantum:
+                    reason = "east_window_envelope"
+                else:
+                    _, active, apparent = state["ratio"]
+                    assert active > apparent + 2 * self.quantum
+                    reason = "active_apparent_mismatch"
+            self.causes[reason] += 1
+            super()._inconsistent(east)
+
+    class CandidateRejections(classes[1]):
+        def __init__(self, start):
+            super().__init__(start)
+            self.causes = Counter()
+
+        def _inconsistent(self, east, kind, width):
+            self.causes[kind] += 1
+            super()._inconsistent(east, kind, width)
+
     def compare_rows(rows, end, start=0):
         result = []
-        for cls in classes:
+        for cls in (BaselineRejections, CandidateRejections):
             engine = cls(start)
             for _ in feed(engine, rows):
                 pass
             engine.advance(end)
             result.append({"coverage_pct": round(100 * engine.covered_s / (end - start), 3),
                            "rejections": engine.counters["inconsistent"],
+                           "rejection_causes": dict(engine.causes),
                            "alternates": engine.counters["ratio_alternate_accepted"],
                            "integrated_wh": round(engine.total_wh, 3)})
         return result

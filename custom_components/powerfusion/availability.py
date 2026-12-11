@@ -43,6 +43,11 @@ class Availability(Acquisition):
             self.blocked.update(("energy", "apparent"))
         super().invalidate(now, reason)
 
+    def reject_late_source(self, source):
+        """Discard the current epoch on an invalid observation, without acquiring it."""
+        self.blocked.add(source)
+        self._break("late_invalid_east" if source == "energy" else "late_invalid_sinsts")
+
     def advance(self, now):
         if not isfinite(now) or now < self.now:
             self._break("clock_fault")
@@ -149,7 +154,7 @@ class Availability(Acquisition):
             # Prefer the oldest qualifying anchor in 60 s; only extend if no
             # qualifying short anchor exists, using at most 300 s of history.
             short_east = long_east = short_ratio = long_ratio = None
-            apparent_continuous = False
+            zero_ratio = None
             minimum = 2 * self.digital_quantum
             for t, e0, vah0, covered0 in self.points:
                 dt, de = self.now - t, east - e0
@@ -163,13 +168,18 @@ class Availability(Acquisition):
                     long_east = data
                 vah = data[2]
                 if self.va_at is not None and abs(self.apparent_covered_s - covered0 - dt) < 1e-6:
-                    apparent_continuous = True
                     if vah <= 0.:
+                        if zero_ratio is None:
+                            zero_ratio = data
                         continue
                     if short:
-                        short_ratio = data
-                        break
-                    if long_ratio is None:
+                        if short_ratio is None:
+                            short_ratio = data
+                        # At zero, a newer zero-area window may contradict
+                        # EAST even if an older, positive one is admissible.
+                        if self.va != 0.:
+                            break
+                    elif long_ratio is None:
                         long_ratio = data
 
             ratio, average = short_ratio or long_ratio, short_east or long_east
@@ -177,6 +187,15 @@ class Availability(Acquisition):
                 dt, delta, _ = average
                 if not self._east_fits(dt, delta):
                     self._inconsistent(east, "east_window_envelope", dt)
+                    return
+                if zero_ratio is not None and not self._east_fits(zero_ratio[0], zero_ratio[1]):
+                    self._inconsistent(east, "east_window_envelope", zero_ratio[0])
+                    return
+                if zero_ratio is not None and not self._ratio_fits(zero_ratio[1], 0.):
+                    width, active, _ = zero_ratio
+                    self._window_event("active_apparent_mismatch", width, float(active))
+                    self._window_event("east_fallback_refused")
+                    self._inconsistent(east, "active_apparent_mismatch", width)
                     return
                 if ratio is not None:
                     width, active, apparent = ratio
@@ -194,7 +213,7 @@ class Availability(Acquisition):
                             return
                         self._window_event("ratio_alternate_accepted", ratio[0])
                 else:
-                    self._window_event("sinsts_nonpositive_integral" if apparent_continuous
+                    self._window_event("sinsts_nonpositive_integral" if zero_ratio is not None
                                        else "sinsts_coverage_insufficient", dt)
                 self.average, self.average_at = 3600. * float(delta) / dt, stamped
                 renewed = True
@@ -247,7 +266,11 @@ class Availability(Acquisition):
         self.points.append((self.now, east, 0., 0.))
 
     def _publish(self, renewed):
-        if self.blocked or self.ratio_disputed:
+        if self.blocked:
+            return
+        if self.ratio_disputed:
+            self.status = "inconsistent_window"
+            self.window_failure = "active_apparent_mismatch"
             return
         if self.va == 0.:
             if not self.zero_proven:

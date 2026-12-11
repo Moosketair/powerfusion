@@ -71,6 +71,68 @@ class WindowTests(unittest.TestCase):
         a.advance(40)
         self.assertGreater(a.total_wh, 0.)
 
+    def test_zero_sinsts_contradicts_positive_east_even_after_sinsts_expires(self):
+        a = Availability(0)
+        apparent(a, 0, 0)
+        east(a, 1, 100)
+        east(a, 13, 135)
+        self.assertTrue(a.ratio_disputed)
+        self.assertEqual(a.window_failure, "active_apparent_mismatch")
+        east(a, 31, 185)
+        self.assertIsNone(a.va)
+        self.assertIsNone(a.watts)
+        self.assertEqual(a.total_wh, 0.)
+        apparent(a, 32, 12000)
+        east(a, 34, 192)
+        east(a, 45, 222)
+        self.assertEqual(a.method, "adaptive_ratio")
+        self.assertFalse(a.ratio_disputed)
+        self.assertEqual(a.total_wh, 0.)
+
+    def test_new_zero_area_contradiction_not_hidden_by_older_positive_window(self):
+        a = Availability(0)
+        apparent(a, 0, 12000)
+        east(a, 1, 100)
+        east(a, 14, 127)
+        apparent(a, 15, 0)
+        east(a, 16, 130)
+        east(a, 28, 155)
+        self.assertTrue(a.ratio_disputed)
+        self.assertIsNone(a.watts)
+
+    def test_recovered_field_not_blamed_for_remaining_ratio_dispute(self):
+        clock = FixtureClock()
+        a = Observed(0, 1, 0., clock=clock)
+        clock.up(a, 0, "apparent", 1000, "VA")
+        clock.up(a, 1, "energy", 100, "Wh")
+        clock.up(a, 13, "energy", 135, "Wh")
+        clock.up(a, 14, "apparent", None, "VA")
+        clock.up(a, 15, "apparent", 1001, "VA")
+        self.assertEqual(a.status, "inconsistent_window")
+        self.assertIsNone(a.watts)
+        clock.up(a, 20)
+        telemetry = a.observation.telemetry
+        self.assertEqual(telemetry.causes_s["invalid_sinsts"], 1.)
+        self.assertEqual(telemetry.window_causes_s["active_apparent_mismatch"], 6.)
+
+    def test_late_invalid_sinsts_cannot_reuse_old_points_or_start_fallback(self):
+        a = Availability(0)
+        apparent(a, 0, 1000)
+        east(a, 1, 100)
+        east(a, 14, 102)
+        self.assertEqual(a.method, "adaptive_ratio")
+        a.advance(15)
+        committed = a.total_wh
+        a.reject_late_source("apparent")
+        self.assertEqual(a.status, "late_invalid_sinsts")
+        self.assertFalse(a.points)
+        east(a, 20, 107)
+        east(a, 32, 110)
+        apparent(a, 33, 1000)  # equal/cached sample is not recovery
+        self.assertEqual(a.blocked, {"apparent"})
+        self.assertIsNone(a.watts)
+        self.assertEqual(a.total_wh, committed)
+
     def test_accumulated_east_outside_envelope_even_when_each_step_fits(self):
         a = Availability(0)
         for t in range(11):

@@ -85,6 +85,35 @@ def scenario(lab):
     assert 7000 < lab.value(ids["fixed"]) <= 10000 and attrs("fixed")["method"] == "adaptive_ratio"
     timing = lab.diag(entry)["timing"]
     assert timing["window_context"]["active_apparent_mismatch"]["apparent_va"] == {"le_10000": 1}
+
+    # Repeat the shifted-anchor pattern, but insert explicit invalid EAST
+    # which the receipt gate marks late. It must not be a positive anchor.
+    lab.request("POST", f"{ENTRY}/{entry}/reload", {})
+    frozen_total = lab.value(ids["energy"])
+    lab.set_state(sinsts, 10001)
+    until(lambda: lab.diag(entry)["apparent_supported"], "new SINSTS before late EAST")
+    time.sleep(2.)
+    lab.set_state(east, 49701052)
+    time.sleep(4.)
+    lab.set_state(east, 49701069)
+    lab.probe("shift_receipt_gate", entry, seconds=5)
+    lab.set_state(east, "abc")
+    until(lambda: lab.diag(entry)["reports"].get("energy_late_ha_event", 0) > 0, "late invalid EAST")
+    lab.probe("shift_receipt_gate", entry, seconds=0)
+    assert "energy" in lab.probe("source_latches", entry)["blocked"]
+    time.sleep(12.)
+    lab.set_state(east, 49701101)
+    until(lambda: lab.diag(entry)["reports"].get("energy_ha_recovery_without_change", 0) > 0, "first EAST return")
+    assert lab.value(ids["fixed"]) is None and lab.value(ids["energy"]) == frozen_total
+    assert not lab.diag(entry)["has_uncommitted_energy"]
+    assert not lab.diag(entry)["reports"].get("ratio_alternate_accepted")
+    lab.set_state(sinsts, 10200)
+    lab.set_state(east, 49701102)
+    time.sleep(10.3)
+    lab.set_state(east, 49701126)
+    until(lambda: attrs("fixed").get("method") == "adaptive_ratio", "compatible ratio strictly after invalid EAST")
+    mark("late invalid EAST cuts estimation and reference; no integration until fresh compatible ratio")
+
     lab.set_state(sinsts, "unavailable")
     until(lambda: lab.value(ids["fixed"]) is None, "explicit loss stops estimate")
     assert attrs()["last_valid_at"] == block and attrs()["freshness"] == "historical"
@@ -92,16 +121,16 @@ def scenario(lab):
 
     for i in range(7):
         lab.set_state(sinsts, 1000 + i % 2)
-        lab.set_state(east, 49701052 + 8 * i)
+        lab.set_state(east, 49701127 + 8 * i)
         time.sleep(3.)
     until(lambda: lab.diag(entry)["timing"]["inconsistencies"].get("active_apparent_mismatch", 0) > 0,
           "unresolved contradiction with fresh SINSTS")
     assert lab.value(ids["fixed"]) is None
     lab.request("POST", f"{ENTRY}/{entry}/reload", {})
     assert lab.diag(entry)["status"] == "inconsistent_window"
-    lab.set_state(east, 49701101)
+    lab.set_state(east, 49701176)
     time.sleep(10.2)
-    lab.set_state(east, 49701110)
+    lab.set_state(east, 49701185)
     until(lambda: lab.diag(entry)["reports"].get("east_fallback_refused", 0) > 0,
           "no fallback merely because reload dropped the integral")
     assert lab.value(ids["fixed"]) is None
