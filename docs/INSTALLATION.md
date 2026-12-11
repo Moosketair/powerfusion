@@ -12,15 +12,19 @@
 
 ### Mise à jour depuis alpha.2 via HACS/Marketplace
 
-1. Faites une sauvegarde cohérente de Home Assistant, incluant la configuration et le ledger. Notez le cumul affiché et les quatre identifiants. Ne retirez ni l'entrée PowerFusion ni le dépôt existant.
+1. Faites une sauvegarde cohérente de Home Assistant, incluant la configuration, le ledger et Recorder si vous conservez son historique (y compris une base externe). Notez le cumul affiché et les quatre identifiants. Ne retirez ni l'entrée PowerFusion ni le dépôt existant.
 2. Ouvrez **Paramètres → Marketplace → PowerFusion**. Si les pré-releases ne sont pas proposées, activez l'entité **Pré-release** du dépôt sous **Paramètres → Appareils et services → Marketplace**, puis activez son interrupteur. Revenez sur PowerFusion et sélectionnez explicitement **`v0.1.0-alpha.3`** dans les versions proposées. Si elle n'apparaît pas, gardez alpha.2 : n'utilisez ni `main`, ni le ZIP.
 3. Lancez la mise à jour depuis le gestionnaire, puis redémarrez Core lorsqu'il le demande. Vérifiez le chargement de l'entrée existante, les mêmes quatre entités et un cumul conservé (il peut avancer si l'estimation reprend). Le suivi longitudinal commence à la migration : pas d'historique reconstruit, pas de premier bloc inventé.
 
-### Première installation et laboratoire
+### Première installation via Marketplace
 
-1. Ouvrez **Paramètres → Marketplace → Ajouter depuis un lien**. Connectez GitHub si demandé (autorisation de lecture publique), entrez `https://github.com/Moosketair/powerfusion` et choisissez **Intégration** si demandé. Activez les pré-releases comme ci-dessus. Marketplace installe l'archive source du tag, pas le ZIP joint.
-2. **Labo isolé uniquement** : vérifiez le SHA-256 du ZIP. Copiez seulement `custom_components/powerfusion/` depuis le dossier racine de l'archive, Core arrêté si vous remplacez des fichiers. Ne mélangez pas installation manuelle et Marketplace sur une même instance.
-3. Redémarrez Core si demandé/requis. Dans **Paramètres → Appareils et services → Ajouter une intégration**, choisissez PowerFusion. Sélectionnez les deux capteurs ci-dessus quand ils affichent des valeurs numériques. Le flux refuse un couple incohérent ; il ne modifie pas les capteurs. Vérifiez que quatre entités apparaissent. Un capteur de puissance indisponible au départ n'est pas à lui seul une erreur d'installation.
+1. Ouvrez **Paramètres → Marketplace → Ajouter depuis un lien**. Connectez GitHub si demandé (autorisation de lecture publique), entrez `https://github.com/Moosketair/powerfusion` et choisissez **Intégration** si demandé.
+2. Activez les pré-releases comme ci-dessus. Sélectionnez et installez explicitement **`v0.1.0-alpha.3`**. Si le tag n'est pas proposé, arrêtez-vous. Marketplace installe l'archive source du tag, pas le ZIP joint.
+3. Redémarrez Core si demandé. Dans **Paramètres → Appareils et services → Ajouter une intégration**, choisissez PowerFusion. Sélectionnez les deux capteurs ci-dessus quand ils affichent des valeurs numériques. Le flux refuse un couple incohérent ; il ne modifie pas les capteurs. Vérifiez que quatre entités apparaissent. Un capteur de puissance indisponible au départ n'est pas à lui seul une erreur d'installation.
+
+### ZIP hors ligne : labo isolé uniquement
+
+Vérifiez le SHA-256 du ZIP. Copiez seulement `custom_components/powerfusion/` depuis le dossier racine de l'archive, Core arrêté si vous remplacez des fichiers. Après redémarrage, utilisez le flux d'ajout ci-dessus sur une instance vierge. Ne mélangez pas installation manuelle et Marketplace.
 
 ## Lire les résultats
 
@@ -38,5 +42,5 @@ Les diagnostics HA de l'entrée distinguent abstention, échéance, interruption
 ## Désinstallation et retour arrière
 
 1. Avant changement, faites une sauvegarde cohérente de la configuration et de la version installée. Le ledger (`.storage/powerfusion.energy.<id de l’entrée>`) fait partie des données de cette entrée ; aucune valeur n'est exportée vers un autre service.
-2. **Retour arrière Marketplace chez le pilote :** restaurez la sauvegarde cohérente prise avant la mise à jour ; ne supprimez pas l'entrée et ne restaurez pas un ancien ledger isolé. Le retour des fichiers à alpha.2, testé en labo avec le ledger alpha.3, a conservé le cumul et les identifiants. Alpha.2 ignore l'extension longitudinale et peut l'effacer lorsqu'elle écrit le cumul ; un retour ultérieur à alpha.3 commence alors un nouveau suivi. Le retour arrière via le gestionnaire distant n'a pas été qualifié par ce test de labo.
+2. **Retour arrière Marketplace chez le pilote :** restaurez la sauvegarde cohérente d'avant la mise à jour. Le cumul revient à son point de sauvegarde : si l'historique Recorder est conservé, restaurez-le au même point. Ne restaurez pas un ancien ledger isolé avec des statistiques plus récentes ; Home Assistant pourrait interpréter le recul comme un nouveau cycle de compteur. Ne supprimez pas l'entrée. Le retour des fichiers à alpha.2, testé en labo avec le ledger alpha.3 courant, a conservé le cumul et les identifiants. Alpha.2 ignore l'extension longitudinale et peut l'effacer lorsqu'elle écrit le cumul ; un retour ultérieur à alpha.3 commence alors un nouveau suivi. Le retour arrière via le gestionnaire distant n'a pas été qualifié par ce test de labo.
 3. **Retrait définitif** : retirez d'abord l'entrée PowerFusion dans Appareils et services. Cela supprime son ledger, pas les capteurs ZLinky. Désinstallez ensuite le dépôt dans Marketplace (ou retirez seulement `custom_components/powerfusion` Core arrêté si installation manuelle). Redémarrez et confirmez que les sources existent toujours. L'historique Recorder n'est pas effacé par PowerFusion. Réinstaller comme nouvelle entrée repart d'un nouveau total calculé.
