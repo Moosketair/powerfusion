@@ -1,0 +1,50 @@
+name: Publish qualified alpha.5 only
+on:
+  push:
+    branches: [delivery/alpha-5]
+    paths: [.github/workflows/alpha5.yml]
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'Moosketair/powerfusion' && github.ref == 'refs/heads/delivery/alpha-5'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TARGET: e52c0ec0f58ced33581bb37fa7056462394a000f
+      TAG: v0.1.0-alpha.5
+      ARCHIVE: powerfusion-0.1.0-alpha.5.zip
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: e52c0ec0f58ced33581bb37fa7056462394a000f
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.14'
+      - name: Check the exact release tree and archive
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET"
+          test "$(git rev-parse 'HEAD^{tree}')" = "eb88dde6d7d27badd37ecb6c227541bc21bcb2ce"
+          python tools/package_alpha.py --release-repository Moosketair/powerfusion --out "$ARCHIVE"
+          echo "0dc04412ae33a2b2d65713240673fec6c26b7a82f1eda6b18cddd5135ea6936f  $ARCHIVE" > SHA256SUMS
+          sha256sum --check SHA256SUMS
+      - name: Publish only this experimental pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/Moosketair/powerfusion/commits/main --jq .sha)" = "$TARGET"
+          test "$(gh api repos/Moosketair/powerfusion/git/matching-refs/tags/$TAG --jq 'length')" = 0
+          cat > "$RUNNER_TEMP/notes.md" <<'EOF'
+          **Pré-release expérimentale** de PowerFusion via HACS/Marketplace, pour Core 2026.12.1 et 2026.12.2 testés en labo isolé.
+
+          G optimisée traite les décalages entre EAST et SINSTS, sans apprentissage et sans rattrapage des interruptions. Les quatre identifiants, le cumul et les horizons sont conservés. Une valeur historique du contrôle reste possible même pendant une estimation continue.
+
+          Sauvegardez la configuration, le suivi et Recorder avant mise à jour. Sélectionnez le tag exact dans le gestionnaire. [Guide](https://github.com/Moosketair/powerfusion/blob/v0.1.0-alpha.5/docs/INSTALLATION.md) · [Recette R04 et limites](https://github.com/Moosketair/powerfusion/blob/v0.1.0-alpha.5/docs/RECETTE_07.md).
+
+          EAST reste la référence pour les kWh. La précision instantanée réelle reste à établir.
+          EOF
+          gh release create "$TAG" "$ARCHIVE" SHA256SUMS --repo Moosketair/powerfusion --target "$TARGET" --prerelease --latest=false --title "PowerFusion 0.1.0-alpha.5" --notes-file "$RUNNER_TEMP/notes.md"
