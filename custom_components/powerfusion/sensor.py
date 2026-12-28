@@ -161,7 +161,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
         if runtime.active:
             now = monotonic()
             if still_bound():
-                runtime.engine.advance(now)
+                runtime.engine.tick(now)
                 runtime.publish()
             else:
                 changed_binding(now)

@@ -16,11 +16,11 @@ from check_05 import atomic, replace, version
 check_04.VERSION = "0.1.0-alpha.4"
 
 
-def scenario(lab):
+def scenario(lab, previous="0.1.0-alpha.3", target="0.1.0-alpha.4"):
     dest = lab.path / check_04.REMOTE
     before = Path("/pf-previous")
     candidate = lab.path / "candidate"
-    assert version(before) == "0.1.0-alpha.3" and version(dest) == "0.1.0-alpha.4"
+    assert version(before) == previous and version(dest) == target
     shutil.copytree(dest, candidate)
     replace(dest, before)
     lab.boot()
@@ -49,7 +49,7 @@ def scenario(lab):
         lab.set_state(sinsts, 9000 + i % 2)
         lab.set_state(east, 49701001 + i * 2)
         time.sleep(1.05)
-    old = until(lambda: attrs() if attrs().get("freshness") == "fresh" else None, "alpha.3 valid control")
+    old = until(lambda: attrs() if attrs().get("freshness") == "fresh" else None, "previous valid control")
     begin = old["longitudinal_started_at"]
     block = old["last_valid_at"]
     old_error = lab.value(ids["error"])
@@ -61,12 +61,12 @@ def scenario(lab):
 
     replace(dest, candidate)
     lab.boot()
-    until(lambda: same_total(saved["total_wh"]) and attrs().get("last_valid_at") == block, "alpha.4 restores ledger")
+    until(lambda: same_total(saved["total_wh"]) and attrs().get("last_valid_at") == block, "candidate restores ledger")
     assert lab.entities(entry) == ids and attrs()["longitudinal_started_at"] == begin
     assert attrs()["freshness"] == "historical" and lab.value(ids["error"]) == old_error
     assert lab.value(ids["fixed"]) is None and ledger.read_bytes() == raw
     assert attrs()["horizons"]["since_start"]["coherence"] is not None
-    mark(f"Core {core}: alpha.3 -> alpha.4: exact ledger, session history, block and four IDs preserved")
+    mark(f"Core {core}: {previous} -> {target}: exact ledger, session history, block and four IDs preserved")
 
     lab.wait_sources()
     lab.set_state(sinsts, 10000)
@@ -142,7 +142,7 @@ def scenario(lab):
     assert amount >= saved["total_wh"]
     replace(dest, before)
     lab.boot()
-    until(lambda: same_total(amount) and attrs().get("last_valid_at") == block, "alpha.3 rollback restores ledger")
+    until(lambda: same_total(amount) and attrs().get("last_valid_at") == block, "previous version restores ledger")
     assert lab.entities(entry) == ids and attrs()["longitudinal_started_at"] == begin
     assert lab.value(ids["error"]) == old_error and ledger.read_bytes() == updated
     lab.request("DELETE", f"{ENTRY}/{entry}")
@@ -152,10 +152,10 @@ def scenario(lab):
     lab.boot()
     lab.wait_sources()
     assert not lab.entries()
-    mark("alpha.4 -> alpha.3 preserves cumulative energy and tracking; removal leaves sources")
+    mark(f"{target} -> {previous} preserves cumulative energy and tracking; removal leaves sources")
 
 
-def main():
+def main(run=scenario):
     def broker():
         with socket.create_connection(("127.0.0.1", 1883), 1):
             return True
@@ -166,7 +166,7 @@ def main():
         lab = check_04.PackageLab(root)
         try:
             lab.configuration()
-            scenario(lab)
+            run(lab)
         finally:
             try:
                 lab.stop(graceful=sys.exc_info()[0] is None)

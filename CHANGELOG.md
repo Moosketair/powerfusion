@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.0-alpha.5 — pré-release expérimentale
+
+- G optimisée utilise une correction additive bornée et un ratio validé. Le traitement temporaire du déphasage conserve une échéance stricte.
+- La minuterie peut reprendre sur une moyenne EAST indépendante et récente à expiration des VA. Aucune intégration rétroactive.
+- Quatre entités, identifiants et format de stockage conservés depuis alpha.4. De nouvelles valeurs de l’attribut `method` sont possibles.
+- Voir la [recette R04 et ses limites](docs/RECETTE_07.md) et le [guide de mise à jour](docs/INSTALLATION.md). EAST reste la référence pour les kWh.
+
 ## 0.1.0-alpha.4 — pré-release expérimentale
 
 - En cas d'incompatibilité active/apparente, essaie une ancre EAST plus récente réellement observée ; borne droite, exigences de preuve et seuils inchangés.

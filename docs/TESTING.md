@@ -89,3 +89,23 @@ Les diagnostics v3 ne contiennent plus de trace réutilisable. Pour les preuves 
 ## Étude hors ligne du lot 01
 
 `tests/test_pilot.py` utilise uniquement des fixtures locales : ouverture immuable d'un instantané SQLite autonome (refus des fichiers auxiliaires WAL), liste blanche, réduction des champs et retrait de l'index de vie par époque, refus d'une date sans fuseau, détection de troncature ou capture non scellée, rejet des états restaurés, séparation des partitions et segments, maintien causal et expiration, chronométrage depuis SINSTS et résolution des sauts rapprochés. Les commandes de collecte et de lecture des traces réelles sont dans [CHARACTERIZATION_01.md](CHARACTERIZATION_01.md). Elles ne font pas partie des tests automatisés et ne doivent pas être relancées sur une production sans autorisation.
+
+## Alpha.5 et moteurs de référence
+
+Les outils autonomes de [l’étude G](LAB_G_07.md) restent disponibles pour comparaison.
+Les deux tests sur Core sont distincts et se lancent chacun sur une configuration temporaire neuve. Pour un moteur Docker disposant des images indiquées dans le lanceur, utiliser un dossier privé temporaire neuf et une image Core locale de la version à tester.
+
+```bash
+git archive v0.1.0-alpha.4 custom_components/powerfusion | tar -xf - -C "$WORK"
+python3 tools/package_alpha.py --out "$WORK/powerfusion-0.1.0-alpha.5.zip"
+for scenario in check_07.py check_07_guard.py
+do
+  PF_CORE_IMAGE="$IMAGE" PF_LAB_CHECK="$scenario" \
+    PF_LAB_PACKAGE="$WORK/powerfusion-0.1.0-alpha.5.zip" \
+    PF_LAB_ROLLBACK="$WORK/custom_components/powerfusion" bash tests/ha_lab/run.sh
+done
+```
+
+Le premier test reprend le scénario de migration et de retour arrière du lot 06. Le second contrôle la correction additive avec deux entrées, la fenêtre d’attente, la confirmation décalée, les pertes explicites, la minuterie réelle puis Recorder, le redémarrage et le retrait. La durée du bloc de contrôle est raccourcie à 10 s uniquement dans la fixture de migration. La fenêtre normale de 300 s reste inchangée dans le paquet. Les essais ne connectent aucun compte GitHub à Marketplace.
+
+Le banc de qualification Python utilise des environnements indépendants avec Core 2026.12.1 et 2026.12.2, Recorder SQLite et Mosquitto 2.0.21 sur 127.0.0.1. Il remplace les chemins de montage du lanceur par leurs équivalents temporaires, limite l’inventaire réseau à la boucle locale et désactive la découverte multicast. Aucune modification du composant testé.

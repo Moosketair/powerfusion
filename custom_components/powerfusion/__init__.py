@@ -9,7 +9,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util.hass_dict import HassKey
 
 from .energy_store import read_ledger, read_total
-from .observation import ObservedAvailability
+from .observation import ObservedG
 from .runtime import Runtime
 from .sources import source_device
 
@@ -33,7 +33,7 @@ async def async_setup_entry(hass, entry):
         raise ConfigEntryError("Cannot restore PowerFusion calculated energy; ledger left intact") from err
     latches = hass.data.setdefault(RELOAD_LATCHES, {})
     previous = latches.get(entry.entry_id)
-    engine = ObservedAvailability(monotonic(), entry.data["quantum_wh"], total, observation)
+    engine = ObservedG(monotonic(), entry.data["quantum_wh"], total, observation)
     if previous is not None:
         blocked, disputed = previous
         engine.blocked.update(blocked)

@@ -4,6 +4,7 @@ from time import time
 
 from .acquisition import CONTROL_HORIZON, MAX_AGE
 from .availability import Availability, EAST_WH_PER_S, LONG_WINDOW
+from .guarded import GuardedG, PAIR_S
 from .longitudinal import Aggregate, Block, EPS, Horizons, utc
 from .telemetry import Telemetry
 
@@ -149,8 +150,8 @@ class Observation:
         return changed
 
 
-class ObservedAvailability(Availability):
-    """Delegate all decisions and energy arithmetic to the original engine."""
+class _Observed:
+    """Observe the selected engine without altering its decisions."""
 
     def __init__(self, now, quantum, total_wh, restored=None, *, clock=time):
         super().__init__(now, quantum, total_wh)
@@ -159,6 +160,7 @@ class ObservedAvailability(Availability):
     def advance(self, now):
         old, until, method, status = self.now, self.deadline, self.method, self.status
         window_failure = self.window_failure
+        pending = getattr(self, "pending", None)
         parameter, average, apparent = self.parameter_at, self.average_at, self.va_at
         good = super().advance(now)
         obs = self.observation
@@ -168,11 +170,15 @@ class ObservedAvailability(Availability):
         obs.advance_clock(now)
         covered = max(0., min(now, until) - old) if until is not None else 0.
         if until is not None and now >= until:
-            east_at = parameter if method == "adaptive_ratio" else average if method == "east_mean" else None
+            east_at = parameter if method in {"adaptive_ratio", "additive"} else average if method == "east_mean" else None
             east_cut = east_at is not None and east_at + MAX_AGE == until
             va_cut = apparent is not None and apparent + MAX_AGE == until
             obs.expiry_cause = ("expired_east_and_sinsts" if east_cut and va_cut else
                                 "expired_east" if east_cut else "expired_sinsts" if va_cut else "evidence_expired")
+            if method == "phase_guard" and pending and pending.until == until:
+                obs.expiry_cause = "expired_local_proof"
+            elif method == "awaiting_pair" and pending and until == pending.at + PAIR_S:
+                obs.expiry_cause = "pair_timeout"
             status = "evidence_expired"
         if status == "evidence_expired":
             status = obs.expiry_cause
@@ -236,3 +242,11 @@ class ObservedAvailability(Availability):
             # Legacy category remains readable; do not sum it with detailed categories.
             counts["window_envelope"] += 1
         super()._inconsistent(east, kind, width)
+
+
+class ObservedAvailability(_Observed, Availability):
+    """Reference for reproducible pre-07 experiments."""
+
+
+class ObservedG(_Observed, GuardedG):
+    """The sole engine instantiated by the Home Assistant adapter."""

@@ -226,9 +226,7 @@ class Availability(Acquisition):
                 self.average, self.average_at = 3600. * float(delta) / dt, stamped
                 renewed = True
             if ratio is not None:
-                _, delta, vah = ratio
-                self.parameter, self.parameter_at = min(1., float(delta) / vah), stamped
-                self.ratio_disputed = False
+                self._accept_ratio(ratio, stamped)
         self.points.append(point)
         self._publish(renewed)
         if renewed and ratio is None:
@@ -238,6 +236,14 @@ class Availability(Acquisition):
                 self._window_event("east_fallback_refused")
         if progressed:
             self._compare(east)
+
+    def _accept_ratio(self, ratio, stamped):
+        _, delta, vah = ratio
+        self.parameter, self.parameter_at = min(1., float(delta) / vah), stamped
+        self.ratio_disputed = False
+
+    def _from_apparent(self):
+        return self.va * self.parameter, "adaptive_ratio"
 
     def _east_fits(self, dt, energy):
         return energy <= EAST_WH_PER_S * Decimal(str(dt)) + 2 * self.digital_quantum
@@ -286,9 +292,8 @@ class Availability(Acquisition):
                 return
             self.watts, self.deadline, self.method = 0., self.va_at + MAX_AGE, "zero_apparent"
         elif self.parameter_at is not None and self.va_at is not None:
-            self.watts = self.va * self.parameter
+            self.watts, self.method = self._from_apparent()
             self.deadline = min(self.parameter_at, self.va_at) + MAX_AGE
-            self.method = "adaptive_ratio"
         elif self.fallback and self.average_at is not None and (renewed or self.method == "east_mean"):
             self.watts, self.deadline, self.method = self.average, self.average_at + MAX_AGE, "east_mean"
             if self.va is not None and self.va < self.watts:

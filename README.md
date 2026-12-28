@@ -2,15 +2,15 @@
 
 Intégration Home Assistant autonome, passive et expérimentale. Elle estime la **puissance active importée**, en watts, à partir d’EAST et SINSTS du **même ZLinky LiXee TIC**. Elle ne pilote rien, n’écrit pas sur les entités sources et ne dépend ni d’Eleconomy, ni de Node-RED, ni d’une pince. Aucun apprentissage ni calibration prolongée. **EAST reste la référence pour les kWh.**
 
-## Utilisation dans un Core de test
+## Essai pilote via HACS/Marketplace
 
-**0.1.0-alpha.4 — pré-release expérimentale**, qualifiée sur Core 2026.12.1 et 2026.12.2 isolés. Voir le [guide HACS/Marketplace](docs/INSTALLATION.md), le [lot 06](docs/FENETRES_06.md) et le [labo isolé](docs/TESTING.md). La précision instantanée réelle reste non démontrée.
+**0.1.0-alpha.5 — pré-release expérimentale**, qualifiée sur Core 2026.12.1 et 2026.12.2 isolés. Voir le [guide HACS/Marketplace](docs/INSTALLATION.md), le [lot 07](docs/RECETTE_07.md) et le [labo isolé](docs/TESTING.md). La précision instantanée réelle reste non démontrée.
 
 Le flux d’ajout HA demande les entités EAST (index en Wh, kWh ou MWh) et SINSTS (VA ou kVA) ainsi que le quantum (1 Wh par défaut). Le registre doit identifier les canaux MQTT `EAST` et `SINSTS` du même LiXee `ZLinky_TIC`. Ne pas mélanger soutirage, injection et net.
 
 | Entité | Signification |
 |---|---|
-| **Puissance active estimée** — W | Une seule sortie provisoire. `method` distingue ratio et moyenne de repli sur EAST ; `sinsts_supported` indique si une observation SINSTS est encore utilisable. `valid_until` borne le maintien. |
+| **Puissance active estimée** — W | Une seule sortie provisoire. `method` distingue la correction additive, le ratio, les phases transitoires et la moyenne EAST. `sinsts_supported` indique si une observation SINSTS est encore utilisable. `valid_until` borne le maintien. |
 | **Énergie calculée** — kWh | Indicateur de cohérence : intégrale des valeurs estimées pendant leurs intervalles valides, dernier total confirmé sur disque. Le compteur ne rattrape pas les interruptions et ne remplace pas EAST. |
 | **Écart énergétique signé** — kWh | Calculé − EAST sur le dernier bloc complet d’au moins cinq minutes, aux mêmes bornes de réception EAST. |
 | **Erreur énergétique signée** — % | Écart signé rapporté à EAST sur ce même bloc. Sans bloc valide, aucune valeur. Un ancien bloc reste affiché mais marqué historique. |
